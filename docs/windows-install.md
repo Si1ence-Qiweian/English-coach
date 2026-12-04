@@ -50,7 +50,7 @@ Get-ChildItem (Join-Path $engine 'voices')
 
 ## 4. 安装并启动桌面应用
 
-从 [GitHub Releases](https://github.com/Si1ence-Qiweian/English-coach/releases) 下载 Windows x64 安装包。若下载的是 ZIP，先解压，再双击其中的 `Speaking-Coach-Setup.exe`。建议用内置 Electron 的包；在线小包会在安装过程中从 GitHub 下载并校验 Electron。安装无需管理员权限，未签名版可能显示未知发布者；只在确认来源后运行。
+从 [GitHub Releases](https://github.com/Si1ence-Qiweian/English-coach/releases) 下载 Windows x64 安装包。若下载的是 ZIP，先解压，再双击其中的 `Speaking-Coach-Setup.exe` 或 `Speaking-Coach-Setup-Online.exe`。建议用内置 Electron 的包；在线小包会在安装过程中从 GitHub 下载并校验 Electron。安装无需管理员权限，未签名版可能显示未知发布者；只在确认来源后运行。
 
 安装后从开始菜单打开「英语口语陪练」。第一次提示选择语音环境时，选 **`%USERPROFILE%\SpeakingCoachVoice`** 这个目录，不是它下面的 `.venv` 或 `voices`。如果尚无安装包发布，可用 [源码启动方式](development.md)。卸载桌面应用不会删除 Ollama、模型或刚建的语音目录。
 
@@ -61,3 +61,7 @@ Get-ChildItem (Join-Path $engine 'voices')
 3. 建议戴耳机；等教练朗读时直接开口，测试能否打断。没听到声音时，先在 Windows「系统 → 声音 → 音量混合器」检查桌面应用的音量和输出设备。
 
 **能打字但不能录音？** 检查麦克风权限、输入设备，以及 Whisper 是否显示过 `Whisper ready`。**提示找不到语音环境？** 检查选中的目录内有 `.venv\Scripts\python.exe` 和两个 Piper 文件。**模型不回？** 重试第 1 步的 `ollama run`，确认应用所选模型已下载。初次推理可能慢于后续。
+
+### v0.5 界面速查
+
+左侧选练习场景；「新练习」清空当前练习。右侧「对话 / 复盘」切换视图。输入后可点击发送，或按 Ctrl+Enter；手动录音只填入转写草稿，不自动发送。顶部的「开启实时语音」会打开语音球；听你说话时亮度随麦克风音量变化，转写、等待回复和教练朗读会分别显示状态。按 Esc、点关闭或「结束语音」均停止实时模式并释放麦克风。若 Windows 已开启减少动画，球以静态样式呈现，状态文字仍会更新。

@@ -47,8 +47,8 @@ async function run(){
  active=local;
  const ses=session.fromPartition('speaking-coach-local');
  win=new BrowserWindow({
-   width:920,height:780,minWidth:500,minHeight:460,show:false,title:'英语口语陪练',
-   autoHideMenuBar:true,backgroundColor:'#f2f6f3',
+   width:1080,height:760,minWidth:500,minHeight:460,show:false,title:'英语口语陪练',
+   autoHideMenuBar:true,backgroundColor:'#2c2c2e',
    webPreferences:{session:ses,nodeIntegration:false,contextIsolation:true,sandbox:true,webSecurity:true,webviewTag:false},
  });
  const own=(wc,origin)=>wc?.id===win?.webContents.id&&safeOrigin(origin,local.origin);

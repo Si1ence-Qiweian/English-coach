@@ -1,8 +1,8 @@
-小七的英语口语陪练 · Windows x64 安装包 0.4.1
+小七的英语口语陪练 · Windows x64 安装包 0.5.0
 
 1. 解压 ZIP，双击 Speaking-Coach-Setup.exe，按向导安装。
 2. 安装完成后在开始菜单搜索「英语口语陪练」。
-3. 保持本机 Ollama 运行。如果弹出文件夹选择，选择已经配置过的 speaking-coach 目录（里面有 .venv 和 voices）。
+3. 保持本机 Ollama 运行。如果弹出文件夹选择，选择装好了语音依赖的文件夹（里面有 .venv 和 voices）。新用户先按仓库的《Windows 从零安装》准备它。
 
 本包内置 Electron，安装时不用下载 Electron。它不会重装 Python、Ollama 或模型，也不会覆盖你之前解压的项目。默认安装到当前用户的 LocalAppData\Programs\XiaoqiSpeakingCoach，不需要管理员权限。
 卸载：Windows 设置 → 应用 → 已安装的应用 → 小七的英语口语陪练。卸载只移除桌面应用，不移除原项目、模型或语音依赖。

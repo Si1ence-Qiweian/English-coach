@@ -6,7 +6,7 @@ Name "小七的英语口语陪练"
 !endif
 OutFile "${OUT}"
 InstallDir "$LOCALAPPDATA\Programs\XiaoqiSpeakingCoach"
-BrandingText "Speaking Coach 0.4.1"
+BrandingText "Speaking Coach 0.5.0"
 !ifdef PACKED_RUNTIME
 SetCompressor zlib
 !else
@@ -38,10 +38,10 @@ ShowUninstDetails show
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "SimpChinese"
 
-VIProductVersion "0.4.1.0"
+VIProductVersion "0.5.0.0"
 VIAddVersionKey /LANG=${LANG_SIMPCHINESE} "ProductName" "英语口语陪练"
 VIAddVersionKey /LANG=${LANG_SIMPCHINESE} "FileDescription" "英语口语陪练安装程序"
-VIAddVersionKey /LANG=${LANG_SIMPCHINESE} "FileVersion" "0.4.1"
+VIAddVersionKey /LANG=${LANG_SIMPCHINESE} "FileVersion" "0.5.0"
 VIAddVersionKey /LANG=${LANG_SIMPCHINESE} "LegalCopyright" "Speaking Coach"
 
 !define UNINST_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\XiaoqiSpeakingCoach"
@@ -112,7 +112,7 @@ Section "口语陪练（必选）" Core
   SetOutPath "$INSTDIR"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   WriteRegStr HKCU "${UNINST_KEY}" "DisplayName" "小七的英语口语陪练"
-  WriteRegStr HKCU "${UNINST_KEY}" "DisplayVersion" "0.4.1"
+  WriteRegStr HKCU "${UNINST_KEY}" "DisplayVersion" "0.5.0"
   WriteRegStr HKCU "${UNINST_KEY}" "Publisher" "Speaking Coach"
   WriteRegStr HKCU "${UNINST_KEY}" "InstallLocation" "$INSTDIR"
   WriteRegStr HKCU "${UNINST_KEY}" "DisplayIcon" "$INSTDIR\runtime\electron.exe"

@@ -1,0 +1,54 @@
+const {app,BrowserWindow}=require('electron');
+const {spawn}=require('node:child_process');
+const path=require('node:path'),fs=require('node:fs'),assert=require('node:assert/strict');
+app.disableHardwareAcceleration();
+app.whenReady().then(async()=>{
+ const root=path.resolve(__dirname,'..');
+ const child=spawn('python',['-B',path.join(__dirname,'connection-fixture.py')],{cwd:root,windowsHide:true,stdio:['pipe','pipe','pipe']});let win;
+ try{
+  const info=await new Promise((resolve,reject)=>{let text='';const timer=setTimeout(()=>reject(Error('fixture timed out')),15000);child.stdout.on('data',data=>{text+=data;if(text.includes('\n')){clearTimeout(timer);resolve(JSON.parse(text.split('\n')[0]));}});child.on('error',reject);});
+  win=new BrowserWindow({width:1440,height:1050,show:false,webPreferences:{contextIsolation:true,nodeIntegration:false,sandbox:true,backgroundThrottling:false}});
+  const errors=[];win.webContents.on('console-message',event=>{if(event.level==='error')errors.push(event.message);});
+  await win.loadURL(info.origin);
+  win.showInactive();
+  const run=code=>win.webContents.executeJavaScript(code);
+  const wait=async(code)=>{for(let i=0;i<150;i++){if(await run(code))return;await new Promise(r=>setTimeout(r,40));}throw Error('Timed out: '+code);};
+  const click=selector=>run(`document.querySelector(${JSON.stringify(selector)}).click()`);
+  const fill=(id,value)=>run(`{const x=document.getElementById(${JSON.stringify(id)});x.value=${JSON.stringify(value)};x.dispatchEvent(new Event('input',{bubbles:true}));}`);
+  const state=()=>run(`fetch('/api/chats/get',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}).then(r=>r.json())`);
+  await wait(`window.coachChats&&!window.coachChats.locked`);
+  await fill('scene','在咖啡店点单');await fill('draft','I would like a coffee.');
+  await run(`document.getElementById('voice').checked=false;document.getElementById('send').click()`);
+  await wait(`!busy&&history.length===2`);
+  await click('#notes-view');await click('#review');await wait(`!busy&&document.getElementById('notes').textContent.includes('Tell me')`);
+  await fill('draft','A second cup, please.');await run(`window.coachChats.flush()`);
+  const first=(await state()).chat;assert.equal(first.scenario,'在咖啡店点单');assert.equal(first.history.length,2);assert.ok(first.notes);
+  await win.reload();await wait(`window.coachChats&&!window.coachChats.locked`);
+  assert.equal(await run(`document.getElementById('draft').value`),'A second cup, please.');assert.equal(await run(`history.length`),2);assert.equal(await run(`document.getElementById('notes-panel').hidden`),false);
+  await click('#new-session');await wait(`!window.coachChats.locked&&history.length===0`);
+  await fill('scene','旅行问路');await fill('draft','Where is the station?');await run(`window.coachChats.flush()`);
+  const second=(await state()).chat;assert.notEqual(second.id,first.id);
+  await run(`Array.from(document.querySelectorAll('.chat-entry')).find(x=>x.textContent==='在咖啡店点单').click()`);await wait(`!window.coachChats.locked&&history.length===2`);
+  assert.equal(await run(`document.getElementById('draft').value`),'A second cup, please.');
+  await click('.settings-launch');await click('[data-settings="archive"]');
+  await click(`[data-chat-action="archive"][data-id="${first.id}"]`);
+  await wait(`!window.coachChats.locked&&!!document.querySelector('[data-chat-action="restore"]')`);
+  assert.equal(await run(`Array.from(document.querySelectorAll('.chat-entry')).some(x=>x.textContent==='在咖啡店点单')`),false);
+  await win.webContents.insertCSS('*,*::before,*::after{animation:none!important;transition:none!important}');await new Promise(r=>setTimeout(r,350));
+  assert.equal(await run(`document.querySelector('.settings-page').hidden`),false);
+  fs.writeFileSync(path.join(root,'outputs/ui/10-settings-archive.png'),(await win.webContents.capturePage()).toPNG());
+  const downloaded=new Promise((resolve,reject)=>{win.webContents.session.once('will-download',(_event,item)=>{item.setSavePath(path.join(root,'outputs/ui/chat-export-check.md'));item.once('done',(_event,status)=>status==='completed'?resolve():reject(Error('download '+status)));});});
+  await click(`[data-chat-action="export"][data-id="${first.id}"]`);await downloaded;
+  const exported=fs.readFileSync(path.join(root,'outputs/ui/chat-export-check.md'),'utf8');assert.ok(exported.includes('A second cup, please.'));assert.ok(exported.includes('在咖啡店点单'));assert.ok(!exported.includes('api_key'));
+  await click(`[data-chat-action="restore"][data-id="${first.id}"]`);await wait(`!window.coachChats.locked&&history.length===2`);
+  assert.equal(await run(`document.getElementById('draft').value`),'A second cup, please.');
+  await run(`window.confirm=()=>false;void 0`);await click(`[data-chat-action="delete"][data-id="${first.id}"]`);assert.equal((await state()).chats.length,2);
+  await run(`window.confirm=()=>true;void 0`);await click(`[data-chat-action="delete"][data-id="${first.id}"]`);await wait(`!window.coachChats.locked&&document.querySelectorAll('.stored-chat').length===1`);
+  assert.equal((await state()).chat.id,second.id);
+  await click('[data-chat-action="clear"]');await wait(`!window.coachChats.locked&&history.length===0`);const cleared=await state();assert.equal(cleared.chats.length,1);assert.equal(cleared.chat.draft,'');
+  await fill('draft','unsaved-at-close');assert.equal(await run(`window.dispatchEvent(new Event('beforeunload',{cancelable:true}))`),false);await run(`window.coachChats.flush()`);
+  assert.equal(errors.length,0,errors.join('\n'));
+  console.log('PASS Electron chat: autosave, reload restore, new/switch preserves drafts, review persistence, archive/restore, Markdown download, delete cancellation/confirmation, clear, unsaved-close guard');
+ }catch(e){console.error(e.stack);process.exitCode=1;}
+ finally{win?.destroy();child.stdin.end();await new Promise(resolve=>{child.once('exit',resolve);setTimeout(()=>{child.kill();resolve();},3000);});app.exit(process.exitCode||0);}
+}).catch(e=>{console.error(e);app.exit(1);});

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>英语口语陪练</title>
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'self'; script-src 'unsafe-inline' blob:; style-src 'unsafe-inline'; media-src data: blob:; worker-src blob:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'self'; script-src 'self' 'unsafe-inline' blob:; style-src 'self' 'unsafe-inline'; media-src data: blob:; worker-src blob:; base-uri 'none'; form-action 'none'">
 <style>
 :root{color-scheme:dark;--base:#1c1c1e;--mid:#2c2c2e;--light:#3a3a3c;--blue:#0a84ff;--line:rgba(255,255,255,.10);--ink:rgba(255,255,255,.92);--muted:rgba(255,255,255,.66);--faint:rgba(255,255,255,.55);--sans:-apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei UI",system-ui,sans-serif;--serif:Georgia,"Times New Roman","Songti SC","SimSun",serif}
 *{box-sizing:border-box}
@@ -43,6 +43,7 @@ button.primary{background:#0967bd;color:#fff}button.primary:hover:not(:disabled)
 @media(max-width:530px){.shell{grid-template-columns:minmax(0,1fr);position:relative}.sidebar{position:absolute;left:0;top:52px;bottom:0;width:min(238px,85vw);z-index:3;background:rgba(28,28,30,.94);box-shadow:10px 0 28px #0006}.toolbar{grid-template-columns:1fr auto 1fr}.toolbar-title{font-size:13px}.brand-mark{display:none}.toolbar .tool-label{display:none}.context{padding-inline:12px}.crumb{font-size:12px}.composer-zone{padding-inline:10px}.notes,.message p{font-size:14px}.intro h2{font-size:28px}.footerline{align-items:flex-start}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}.orb::before{opacity:.35}}
 </style>
+<link rel="stylesheet" href="ui.css">
 </head>
 <body>
 <svg class="sr-only" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"><defs>
@@ -63,18 +64,15 @@ button.primary{background:#0967bd;color:#fff}button.primary:hover:not(:disabled)
 </header>
 <aside id="sidebar" class="sidebar" aria-label="练习工作区">
   <button id="new-session" class="new action" type="button">新练习 <svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></button>
-  <nav aria-label="练习场景"><span class="label">练习场景</span>
-    <div class="scenes" id="scene-rows">
-      <button class="row" data-scene="lab" type="button" aria-pressed="true"><svg class="icon" aria-hidden="true"><use href="#i-lab"/></svg>申请加入高分子实验室</button>
-      <button class="row" data-scene="campus" type="button" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-user"/></svg>认识新同学</button>
-      <button class="row" data-scene="free" type="button" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-chat"/></svg>日常聊天</button>
-    </div>
-    <select id="scene" hidden aria-label="场景"><option value="lab">申请加入高分子实验室</option><option value="campus">认识新同学</option><option value="free">日常聊天</option></select>
+  <nav aria-label="自定义练习情景"><label class="label" for="scene">自定义练习情景</label>
+    <div id="scene-rows"></div>
+    <textarea id="scene" class="scene-input" rows="6" maxlength="600" placeholder="描述你想练习的情景、对方角色，以及你的练习目标…"></textarea>
+    <p class="help" style="padding:0 8px">由你决定聊什么。留空也可以，直接开始对话。</p>
   </nav>
   <p class="privacy">录音和练习记录不会上传，也不会长期保存。</p>
 </aside>
 <main class="work" aria-label="当前练习">
-  <div class="context"><div class="crumb">工作区 <span aria-hidden="true">/</span> <strong id="scene-title">申请加入高分子实验室</strong></div><div class="segment" role="group" aria-label="工作区视图"><button id="conversation-view" type="button" aria-pressed="true" aria-controls="conversation-panel">对话</button><button id="notes-view" type="button" aria-pressed="false" aria-controls="notes-panel">复盘</button></div></div>
+  <div class="context"><div class="crumb">工作区 <span aria-hidden="true">/</span> <strong id="scene-title">自定义练习</strong></div><div class="segment" role="group" aria-label="工作区视图"><button id="conversation-view" type="button" aria-pressed="true" aria-controls="conversation-panel">对话</button><button id="notes-view" type="button" aria-pressed="false" aria-controls="notes-panel">复盘</button></div></div>
   <section class="scroll" id="conversation-panel" aria-label="练习对话">
     <div id="intro" class="content intro"><div class="intro-brand"><svg class="icon" aria-hidden="true"><use href="#i-chat"/></svg></div><div class="eyebrow">SPEAKING STUDIO</div><h2>今天想聊什么？</h2><p>可以直接输入一句英文，或让教练先开场。聊完再复盘，不必停下来纠正每个小错误。</p><button class="primary action" id="start" type="button">让教练开场</button></div>
     <div class="content" id="log" role="log" aria-label="对话消息" aria-live="polite" hidden></div>
@@ -146,8 +144,9 @@ class TurnGate {
 </script>
 <script id="app-ui">
 const $=id=>document.getElementById(id);
+let speechEpoch=0;
 let history=[], busy=false, recording=null, liveOn=false, liveStarting=false, generation=0;
-const scenes={'lab':'申请加入高分子实验室','campus':'认识新同学','free':'日常聊天'};
+
 const rows=Array.from($('scene-rows').querySelectorAll('button'));
 const narrow=window.matchMedia('(max-width:530px)');
 function sidebar(open){
@@ -165,13 +164,15 @@ function view(notes=false){
 $('conversation-view').onclick=()=>view();
 $('notes-view').onclick=()=>view(true);
 function controls(){
-  for(const id of ['start','rec','send','scene','draft','new-session']) $(id).disabled=busy||!!recording||liveOn||liveStarting;
-  $('review').disabled=busy||!!recording||liveOn||liveStarting||!history.some(i=>i.role==='learner');
+  const storageLocked=!!window.coachChats?.locked;
+  for(const id of ['start','rec','send','scene','draft','new-session']) $(id).disabled=storageLocked||busy||!!recording||liveOn||liveStarting;
+  $('review').disabled=storageLocked||busy||!!recording||liveOn||liveStarting||!history.some(i=>i.role==='learner');
   for(const row of rows)row.disabled=$('scene').disabled;
   $('send').disabled||=!$('draft').value.trim();
   $('stop').disabled=busy||!recording||liveOn;
-  $('live').disabled=busy||!!recording||liveStarting;
+  $('live').disabled=storageLocked||busy||!!recording||liveStarting;
   $('live').setAttribute('aria-label',liveOn?'关闭实时语音':'开启实时语音');
+  window.coachChats?.changed();
 }
 function log(role,text){
   history.push({role,text});
@@ -183,6 +184,7 @@ function log(role,text){
   const body=document.createElement('p');body.textContent=text;
   who.append(avatar,label);message.append(who,body);$('log').append(message);
   const panel=$('conversation-panel');panel.scrollTop=panel.scrollHeight;
+  window.coachChats?.changed();
 }
 function reset(){
   history=[];for(const id of ['log','notes','status']) $(id).textContent='';
@@ -199,10 +201,12 @@ async function run(label,fn){
 }
 async function turn(text){
   view();
+  const audioTicket=speechEpoch;
   const r=await post('turn',{scenario:$('scene').value,history:history.slice(-16),text,voice:$('voice').checked});
-  if(text)log('learner',text);log('coach',r.reply);$('draft').value='';$('status').textContent=r.warning||'';showAudio(r.audio);
+  if(text)log('learner',text);log('coach',r.reply);$('draft').value='';$('status').textContent=r.warning||'';if(audioTicket===speechEpoch)showAudio(r.audio);
 }
 function showAudio(src,valid=()=>true,onBlocked=()=>{}){
+  window.coachVoices?.audioChanged();
   const a=$('audio');a.pause();a.removeAttribute('src');a.hidden=!src;
   if(!src){a.load();return;}
   a.src='data:audio/wav;base64,'+src;
@@ -214,15 +218,9 @@ function showAudio(src,valid=()=>true,onBlocked=()=>{}){
 }
 $('start').onclick=()=>run('正在准备开场…',()=>turn(''));
 $('new-session').onclick=()=>{
-  reset();if(narrow.matches)sidebar(false);$('draft').focus();
+  reset();$('scene').value='';$('scene-title').textContent='自定义练习';if(narrow.matches)sidebar(false);$('draft').focus();
 };
-for(const row of rows)row.onclick=()=>{
-  if($('scene').value!==row.dataset.scene){
-    $('scene').value=row.dataset.scene;$('scene-title').textContent=scenes[row.dataset.scene];
-    for(const item of rows)item.setAttribute('aria-pressed',String(item===row));reset();
-  }
-  if(narrow.matches){sidebar(false);$('draft').focus();}
-};
+$('scene').oninput=()=>{$('scene-title').textContent=$('scene').value.trim()||'自定义练习';window.coachChats?.changed();};
 $('draft').oninput=controls;
 $('draft').onkeydown=e=>{
   if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)&&!e.isComposing&&!$('send').disabled){e.preventDefault();$('send').click();}
@@ -299,11 +297,12 @@ async function onLiveSentence(chunks,rate,seq){
     if(!current())return;
     if(!text){phaseTo('idle','没听清，请再说一次。');return;}
     phaseTo('thinking','正在准备下一句回复。');
+    const audioTicket=speechEpoch;
     const r=await post('turn',{scenario:$('scene').value,history:history.slice(-16),text,voice:$('voice').checked},signal);
     if(!current())return;
     log('learner',text);log('coach',r.reply);
     phaseTo('idle',r.warning||'可以继续说下一句。');
-    showAudio(r.audio,current,()=>phaseTo('warning','没能自动播放。可点下方播放器，或直接继续说。'));
+    if(audioTicket===speechEpoch)showAudio(r.audio,current,()=>phaseTo('warning','没能自动播放。可点下方播放器，或直接继续说。'));
   }catch(e){
     if(current()&&e.name!=='AbortError')phaseTo('warning',e.message+' 可以直接再说一次。');
   }
@@ -354,8 +353,13 @@ $('live').onclick=async()=>{
     if(active())stopLive('无法启用实时语音：'+e.message+'。可以先用手动录音。');
   }finally{if(active()){liveStarting=false;controls();}}
 };
+window.coachSpeech={invalidate(){speechEpoch++;showAudio(null);if(liveOn)phaseTo('idle','音色已调整，可以继续说话。');}};
 window.addEventListener('pagehide',()=>{if(liveOn||liveStarting)stopLive('',false);});
 controls();
 </script>
+<script src="connection-ui.js"></script>
+<script src="voice-ui.js"></script>
+<script src="ui.js"></script>
+<script src="chat-ui.js"></script>
 </body>
 </html>

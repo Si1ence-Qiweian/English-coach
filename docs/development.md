@@ -11,15 +11,16 @@
 ## 测试
 
 ```text
-node --test test-launcher.cjs
-cd backend
-node test_live.cjs
-python -m unittest -v
+node --test tests/test-launcher.cjs
+node tests/backend/test_live.cjs
+python -m unittest discover -s tests/backend -t . -v
 ```
 
 自动化测试使用模拟环境，无需下载模型；实机功能仍需在 Windows 上分别验证安装、启动、麦克风、朗读和实时打断。
 
 ## 用 NSIS 重新生成安装程序
+
+先按 [内置语音环境](bundled-voice.md) 运行 `py -3.12 tools/build-voice.py`，生成 `installer/vendor/voice-engine.zip` 和 `installer/voice-bundle.json`。安装器会强制包含并校验该包。构建工具还需 7-Zip；用户电脑无需 Python 或 7-Zip。
 
 安装 NSIS 3.x。以下 PowerShell 命令从项目根目录运行，假定 `makensis.exe` 在 PATH。若安装在默认位置而没有加入 PATH，把 `makensis.exe` 替换成 `& "${env:ProgramFiles(x86)}\NSIS\makensis.exe"`。
 
@@ -27,7 +28,7 @@ python -m unittest -v
 $target = 'installer\payload\app'
 New-Item -ItemType Directory -Force -Path "$target\backend" | Out-Null
 Copy-Item main.cjs,launcher.cjs,package.json -Destination $target
-Copy-Item backend\coach.py,backend\index.html,backend\requirements.txt -Destination "$target\backend"
+Copy-Item backend\coach.py,backend\connections.py,backend\chats.py,backend\voices.py,backend\index.html,backend\ui.css,backend\ui.js,backend\connection-ui.js,backend\chat-ui.js,backend\voice-ui.js,backend\requirements.txt -Destination "$target\backend"
 Push-Location installer
 try {
   makensis.exe /DOUT=Speaking-Coach-Setup-Online.exe installer.nsi
@@ -43,3 +44,14 @@ makensis.exe /DOFFLINE_RUNTIME /DPACKED_RUNTIME /DOUT=Speaking-Coach-Setup.exe i
 ```
 
 请将安装产物放到 Releases，不要提交 `.exe`、解压后的 Electron 或模型到 Git。公开前确认项目自身的授权许可，并核对 [Piper 及音色许可说明](https://github.com/OHF-Voice/piper1-gpl/blob/main/docs/LICENSING.md) 和随 Electron 分发的许可文件；请勿把第三方模型当成项目源码重新授权。
+
+## 第一版发布附件
+
+源码结构见 [structure.md](structure.md)。生成语音包后，可用统一入口打包：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tools/package-release.ps1 -Nsis 'C:\path\to\makensis.exe' -ElectronDirectory 'C:\path\to\verified-electron'
+python tools/collect-release-sources.py
+```
+
+正式重建优先使用校验过的官方 Electron ZIP 并传入 `-PackedElectron`。若使用 `-ElectronDirectory`，应先独立确认该目录是完整、可信的对应版本运行时。产物统一进入 `dist/<版本>/`，不要提交到源码历史。Release 中需同时提供第三方源码附件和 SHA-256 校验文件。

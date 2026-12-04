@@ -4,14 +4,13 @@ from difflib import SequenceMatcher
 from functools import cached_property
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from copy import copy
+from connections import Connections, Client
+from chats import Chats
+from voices import Voices
 
 OLLAMA = "http://127.0.0.1:11434/api/chat"
 MAX_BODY = 7_000_000
-SCENARIOS = {
-    "lab": "asking a professor to join a polymer science lab",
-    "campus": "meeting a new classmate on campus",
-    "free": "a casual conversation about the learner's day",
-}
 def schema(**fields):
     return {"type":"object","properties":fields,"required":list(fields),"additionalProperties":False}
 
@@ -21,9 +20,12 @@ TURNS = schema(reply=STR)
 REVIEWS = schema(feedback={"type":"array","items":REVIEW,"maxItems":2}, retry=STR)
 
 class Engines:
-    def __init__(self, model="qwen3:4b", voice="voices/en_US-lessac-medium.onnx"):
+    def __init__(self, model="qwen3:4b", voice="voices/en_US-lessac-medium.onnx", connections=None, voices=None):
         self.model, self.voice_file = model, Path(voice)
         self.audio_lock = threading.Lock()
+        self.connections = connections
+        self.client = None
+        self.voices = voices
 
     def chat(self, instructions, data, fmt):
         return self.chat_messages([
@@ -32,20 +34,17 @@ class Engines:
         ], fmt)
 
     def chat_messages(self, messages, fmt, *, temperature=0.3):
-        payload = {"model":self.model,"stream":False,"think":False,"format":fmt,
-                   "messages":messages,
-                   "options":{"temperature":temperature,"num_predict":450}}
-        req = urllib.request.Request(OLLAMA, data=json.dumps(payload).encode(),
-                                     headers={"Content-Type":"application/json"})
-        try:
-            with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(req, timeout=120) as resp:
-                answer = json.load(resp)["message"]["content"]
-            obj = json.loads(answer)
-            if not isinstance(obj, dict):
-                raise ValueError("Expected a JSON object.")
-            return obj
-        except OSError as exc:
-            raise RuntimeError("无法访问本机 Ollama。确认 Ollama 已启动，且已下载 " + self.model) from exc
+        client = self.client or Client(dict(provider='ollama', base_url=OLLAMA.removesuffix('/api/chat'),
+                                           model=self.model, response_mode='json_object'))
+        return client.chat(messages, fmt, temperature)
+
+    def for_request(self):
+        if self.connections is None:
+            return self
+        snapshot = copy(self)
+        snapshot.client = self.connections.snapshot()
+        snapshot.speak = self.speak
+        return snapshot
 
     @cached_property
     def asr(self):
@@ -58,10 +57,13 @@ class Engines:
         if not self.voice_file.is_file() or not Path(str(self.voice_file)+".json").is_file():
             raise RuntimeError("缺少 Piper 音色文件，请先按 README 下载。")
         try:
-            from piper import PiperVoice
-        except ImportError:
             from piper_tts import PiperVoice
-        return PiperVoice.load(str(self.voice_file))
+        except ImportError:
+            from piper import PiperVoice
+        options = {}
+        if os.environ.get('COACH_ESPEAK_DATA'):
+            options['espeak_data_dir'] = os.environ['COACH_ESPEAK_DATA']
+        return PiperVoice.load(str(self.voice_file), **options)
 
     def transcribe(self, data):
         with tempfile.TemporaryDirectory() as d:
@@ -75,6 +77,8 @@ class Engines:
                     raise RuntimeError("转写未成功。请检查录音是否清晰，以及本地 Whisper 模型是否已按 README 准备。") from exc
 
     def speak(self, text):
+        if self.voices is not None:
+            return self.voices.speak(text)[0]
         from io import BytesIO
         out = BytesIO()
         with self.audio_lock, wave.open(out, "wb") as fp:
@@ -139,6 +143,8 @@ def handle(eng, path, data):
         if not audio or len(audio) > 5_000_000:
             raise ValueError("请录制一段不超过 5 MB 的短录音。")
         return {"text":eng.transcribe(audio)}
+    if hasattr(eng, "for_request"):
+        eng = eng.for_request()
     history = data.get("history", [])
     if not isinstance(history, list) or len(history) > 80:
         raise ValueError("练习记录格式错误或太长，请开启新一轮。")
@@ -147,7 +153,9 @@ def handle(eng, path, data):
         if not isinstance(item, dict) or item.get("role") not in {"learner", "coach"}:
             raise ValueError("练习记录格式错误。")
         turns.append({"role":item["role"],"text":clipped(item.get("text"), 1200)})
-    scene = SCENARIOS.get(data.get("scenario"), SCENARIOS["lab"])
+    scene = clipped(data.get("scenario", ""), 600)
+    if not scene:
+        scene = "Follow the learner's chosen topic; ask what they would like to practise if no topic is given."
     if path == "/api/review":
         samples = [t["text"] for t in turns if t["role"] == "learner"]
         if not samples:
@@ -177,13 +185,18 @@ def handle(eng, path, data):
         out = {"reply":line}
         if data.get("voice", True):
             try:
-                out["audio"] = eng.speak(line)
+                if getattr(eng, 'voices', None) is not None:
+                    out['audio'],out['voice_revision']=eng.voices.speak(line)
+                    if eng.voices.warning:
+                        out['warning']=eng.voices.warning
+                else:
+                    out["audio"] = eng.speak(line)
             except Exception:
                 out["warning"] = "文字对话可用，但 Piper 播放失败。请检查音色文件和依赖。"
         return out
     raise ValueError("未知操作。")
 
-def make_server(eng, port):
+def make_server(eng, port, chats=None):
     page = Path(__file__).with_name("index.html").read_bytes()
     class Handler(BaseHTTPRequestHandler):
         def send(self, code, value, mime="application/json"):
@@ -202,6 +215,10 @@ def make_server(eng, port):
         def do_GET(self):
             if self.path == "/":
                 self.send(200, page, "text/html")
+            elif self.path in {"/ui.css", "/ui.js", "/connection-ui.js", "/chat-ui.js", "/voice-ui.js"}:
+                name = self.path[1:]
+                mime = "text/css" if name.endswith(".css") else "text/javascript"
+                self.send(200, Path(__file__).with_name(name).read_bytes(), mime)
             else:
                 self.send(404, {"error":"Not found"})
         def do_POST(self):
@@ -209,16 +226,35 @@ def make_server(eng, port):
                 or self.headers.get("Origin") not in {None, "http://127.0.0.1:"+str(self.server.server_port)}
                 or self.headers.get_content_type() != "application/json"):
                 self.send(403,{"error":"请从本机网页操作。"}); return
-            if self.path not in {"/api/transcribe","/api/turn","/api/review"}:
+            if self.path not in {"/api/transcribe","/api/turn","/api/review",
+                                 "/api/voices/list","/api/voices/preview","/api/voices/select",
+                                 "/api/connection/get","/api/connection/save","/api/connection/test","/api/connection/models",
+                                 *{"/api/chats/"+action for action in ("get","list","new","save","activate","archive","restore","delete","clear","export")}}:
                 self.send(404,{"error":"Not found"}); return
             try:
                 n = int(self.headers.get("Content-Length","0"))
                 if not 0 < n <= MAX_BODY:
                     self.send(413,{"error":"请求太大或为空。"}); return
                 data = json.loads(self.rfile.read(n))
-                self.send(200, handle(eng, self.path, data))
-            except (ValueError, KeyError, TypeError):
-                self.send(400,{"error":"输入或模型返回格式不正确，请重试。"})
+                if not isinstance(data, dict):
+                    raise ValueError('请求应为对象。')
+                if self.path.startswith('/api/voices/'):
+                    if eng.voices is None:
+                        raise RuntimeError('音色管理未初始化。')
+                    self.send(200, eng.voices.handle(self.path.rsplit('/',1)[1],data))
+                elif self.path.startswith('/api/chats/'):
+                    if chats is None:
+                        raise RuntimeError('聊天存储未初始化。')
+                    self.send(200, chats.handle(self.path.rsplit('/',1)[1],data))
+                elif self.path.startswith('/api/connection/'):
+                    if eng.connections is None:
+                        raise RuntimeError('连接设置未初始化。')
+                    self.send(200, eng.connections.handle(self.path, data))
+                else:
+                    self.send(200, handle(eng, self.path, data))
+            except (ValueError, KeyError, TypeError) as exc:
+                message = str(exc) if self.path.startswith(("/api/connection/", "/api/chats/", "/api/voices/")) and isinstance(exc, ValueError) else "输入或模型返回格式不正确，请重试。"
+                self.send(400,{"error":message})
             except RuntimeError as exc:
                 self.send(503,{"error":str(exc)})
             except Exception:
@@ -228,13 +264,21 @@ def make_server(eng, port):
     return ThreadingHTTPServer(("127.0.0.1",port),Handler)
 
 if __name__ == "__main__":
+    if os.environ.get('COACH_ESPEAK_DATA'):
+        # NumPy's native loader can block when first imported by a Windows HTTP worker.
+        # Initialize bundled native dependencies on the main thread before starting workers.
+        import numpy
+        import av
+        from faster_whisper import WhisperModel
+        from piper_tts import PiperVoice
     p = argparse.ArgumentParser()
     p.add_argument("--port", type=int, default=7860)
     p.add_argument("--model", default="qwen3:4b")
     p.add_argument("--voice", default="voices/en_US-lessac-medium.onnx")
     p.add_argument("--owner-stdin", action="store_true")
+    p.add_argument("--config-dir", default=str(Path(os.environ.get("APPDATA", Path.home()/".config"))/"Speaking Coach"))
     args = p.parse_args()
-    with make_server(Engines(args.model,args.voice),args.port) as server:
+    with make_server(Engines(args.model,args.voice, Connections(args.config_dir, args.model), Voices(args.voice,args.config_dir)),args.port, Chats(args.config_dir)) as server:
         if args.owner_stdin:
             import sys
             def watch_owner():

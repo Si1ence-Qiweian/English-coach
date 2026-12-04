@@ -1,4 +1,4 @@
-Unicode true
+﻿Unicode true
 RequestExecutionLevel user
 Name "小七的英语口语陪练"
 !ifndef OUT
@@ -6,12 +6,8 @@ Name "小七的英语口语陪练"
 !endif
 OutFile "${OUT}"
 InstallDir "$LOCALAPPDATA\Programs\XiaoqiSpeakingCoach"
-BrandingText "Speaking Coach 0.5.0"
-!ifdef PACKED_RUNTIME
+BrandingText "Speaking Coach 1.0.0-beta.1"
 SetCompressor zlib
-!else
-SetCompressor /SOLID lzma
-!endif
 ShowInstDetails show
 ShowUninstDetails show
 !include "MUI2.nsh"
@@ -21,9 +17,9 @@ ShowUninstDetails show
 !define MUI_ABORTWARNING
 !define MUI_WELCOMEPAGE_TITLE "安装英语口语陪练"
 !ifdef OFFLINE_RUNTIME
-!define MUI_WELCOMEPAGE_TEXT "此包自带 Electron，不用联网下载运行时。应用会复用你已装好的 Ollama、Whisper 和 Piper，不改现有项目或模型。"
+!define MUI_WELCOMEPAGE_TEXT "此包内置 Electron、Python、Whisper、Piper 和默认英语音色。安装后可直接使用语音；对话模型可选云端 API 或本地 Ollama。"
 !else
-!define MUI_WELCOMEPAGE_TEXT "此安装程序会下载并验证 Electron，再安装到当前 Windows 用户。会复用你的 Ollama、Whisper 和 Piper，不会重复下载模型。"
+!define MUI_WELCOMEPAGE_TEXT "此安装程序下载并验证 Electron，语音环境已内置。无需单独安装 Python 或语音模型；对话可选云端 API 或本地 Ollama。"
 !endif
 !define MUI_FINISHPAGE_RUN "$INSTDIR\runtime\electron.exe"
 !define MUI_FINISHPAGE_RUN_PARAMETERS "$\"$INSTDIR\app$\""
@@ -38,10 +34,10 @@ ShowUninstDetails show
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "SimpChinese"
 
-VIProductVersion "0.5.0.0"
+VIProductVersion "1.0.0.0"
 VIAddVersionKey /LANG=${LANG_SIMPCHINESE} "ProductName" "英语口语陪练"
 VIAddVersionKey /LANG=${LANG_SIMPCHINESE} "FileDescription" "英语口语陪练安装程序"
-VIAddVersionKey /LANG=${LANG_SIMPCHINESE} "FileVersion" "0.5.0"
+VIAddVersionKey /LANG=${LANG_SIMPCHINESE} "FileVersion" "1.0.0-beta.1"
 VIAddVersionKey /LANG=${LANG_SIMPCHINESE} "LegalCopyright" "Speaking Coach"
 
 !define UNINST_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\XiaoqiSpeakingCoach"
@@ -106,13 +102,26 @@ Section "口语陪练（必选）" Core
   IfFileExists "$INSTDIR\runtime\electron.exe" runtimeOK
   Abort "Electron executable missing."
   runtimeOK:
+  SetOutPath "$PLUGINSDIR"
+  File "install-voice.ps1"
+  File "voice-bundle.json"
+  SetCompress off
+  File "vendor\voice-engine.zip"
+  SetCompress auto
+  DetailPrint "正在安装并校验内置语音环境…"
+  nsExec::ExecToLog '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File "$PLUGINSDIR\install-voice.ps1" -Destination "$INSTDIR\voice-engine" -Metadata "$PLUGINSDIR\voice-bundle.json"'
+  Pop $0
+  StrCmp $0 "0" voiceOK
+  MessageBox MB_ICONSTOP "内置语音环境校验失败，请重新安装。"
+  Abort "Bundled voice environment was not installed."
+  voiceOK:
   SetOutPath "$INSTDIR\app"
   File /r "payload\app\*.*"
 
   SetOutPath "$INSTDIR"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   WriteRegStr HKCU "${UNINST_KEY}" "DisplayName" "小七的英语口语陪练"
-  WriteRegStr HKCU "${UNINST_KEY}" "DisplayVersion" "0.5.0"
+  WriteRegStr HKCU "${UNINST_KEY}" "DisplayVersion" "1.0.0-beta.1"
   WriteRegStr HKCU "${UNINST_KEY}" "Publisher" "Speaking Coach"
   WriteRegStr HKCU "${UNINST_KEY}" "InstallLocation" "$INSTDIR"
   WriteRegStr HKCU "${UNINST_KEY}" "DisplayIcon" "$INSTDIR\runtime\electron.exe"
@@ -151,6 +160,7 @@ Section "Uninstall"
   ClearErrors
   RMDir /r "$INSTDIR\app"
   RMDir /r "$INSTDIR\runtime"
+  RMDir /r "$INSTDIR\voice-engine"
   IfErrors 0 removed
   MessageBox MB_ICONEXCLAMATION "部分文件仍被占用。请先关闭桌面陪练，再运行卸载。"
   Abort

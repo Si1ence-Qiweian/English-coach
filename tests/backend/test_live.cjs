@@ -1,5 +1,5 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
-const pages=[...fs.readFileSync('index.html','utf8').matchAll(/<script id="([^"]+)">([\s\S]*?)<\/script>/g)];
+const pages=[...fs.readFileSync(require('node:path').resolve(__dirname,'../../backend/index.html'),'utf8').matchAll(/<script id="([^"]+)">([\s\S]*?)<\/script>/g)];
 assert.deepEqual(pages.map(p=>p[1]),['live-core','app-ui']);
 const wrap=Object.fromEntries(pages.map(p=>[p[1],p[2]]));
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
@@ -102,4 +102,3 @@ const tick=()=>new Promise(resolve=>setImmediate(resolve));
   console.log('PASS voice dialog, phases, RMS, Escape and cancelled permission');
   console.log('PASS UI auto-submit, barge-in pauses audio, stale response discarded, mic stops; manual control restored');
 })().catch(e=>{console.error(e);process.exitCode=1;});
-

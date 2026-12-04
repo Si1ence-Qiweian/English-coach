@@ -1,5 +1,25 @@
 import base64, json, threading, unittest, urllib.error, urllib.request
-from coach import make_server
+from coach import make_server, handle
+
+class CustomScenarioTests(unittest.TestCase):
+    def test_custom_context_reaches_conversation_and_review(self):
+        class Engine:
+            def chat_messages(self, messages, fmt, **options):
+                self.instructions = messages[0]['content']
+                return {'reply': 'How can I help?'}
+            def chat(self, instructions, data, fmt):
+                self.review_scene = data['scene']
+                return {'feedback': [], 'retry': 'Try again.'}
+        engine = Engine()
+        scenario = '在火车站改签车票；你是售票员，我想练习解释行程。'
+        handle(engine, '/api/turn', {'scenario': scenario, 'text': 'Hello', 'voice': False})
+        self.assertIn(scenario, engine.instructions)
+        handle(engine, '/api/review', {'scenario': scenario, 'history': [{'role': 'learner', 'text': 'Hello'}]})
+        self.assertEqual(engine.review_scene, scenario)
+
+    def test_invalid_context_rejected(self):
+        with self.assertRaises(ValueError):
+            handle(Stub(), '/api/turn', {'scenario': ['invalid'], 'voice': False})
 
 class Stub:
     def chat(self, _, data, fmt):

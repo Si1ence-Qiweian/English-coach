@@ -21,14 +21,15 @@ function loadPath(file){
 async function engineDirectory(reset=false){
  const info=path.join(app.getPath('userData'),'coach-engine.json');
  const downloads=app.getPath('downloads');
- const candidates=reset?[]:[loadPath(info),...['v0.3','v0.2','v0.1'].map(v=>path.join(downloads,'speaking-coach-win-'+v,'speaking-coach'))];
+ const bundled=[path.join(__dirname,'voice-engine'),path.join(__dirname,'..','voice-engine'),path.join(__dirname,'build','voice-engine')];
+ const candidates=reset?[]:[...bundled,loadPath(info),...['v0.3','v0.2','v0.1'].map(v=>path.join(downloads,'speaking-coach-win-'+v,'speaking-coach'))];
  let engine=candidates.map(p=>resolveEngine(p)).find(Boolean);
  while(!engine){
    const d=await dialog.showOpenDialog({
-     title:'选择已经装好语音依赖的陪练文件夹',
+     title:'选择语音环境（内置环境未找到）',
      defaultPath:downloads,properties:['openDirectory'],
      buttonLabel:'使用此文件夹',
-     message:'请选择包含 .venv 和 voices 文件夹的原陪练目录。'
+     message:'请选择含 engine.json 的语音环境，或含 .venv 和 voices 的旧版目录。正式内置安装包无需此步骤。'
    });
    if(d.canceled)return null;
    engine=resolveEngine(d.filePaths[0]);
@@ -42,7 +43,7 @@ async function engineDirectory(reset=false){
 async function run(){
  const engine=await engineDirectory(process.argv.includes('--choose-engine'));
  if(!engine){app.quit();return;}
- const local=await startBackend({engine,backend:path.join(__dirname,'backend','coach.py'),model:process.env.SPEAKING_COACH_MODEL||'qwen3:8b'});
+ const local=await startBackend({engine,backend:path.join(__dirname,'backend','coach.py'),model:process.env.SPEAKING_COACH_MODEL||'qwen3:8b',configDir:app.getPath('userData')});
  if(quitting){local.child.stdin.end();return;}
  active=local;
  const ses=session.fromPartition('speaking-coach-local');
@@ -60,6 +61,11 @@ async function run(){
  ses.setDisplayMediaRequestHandler((_request,callback)=>callback({}));
  win.webContents.on('will-navigate',(event,url)=>{if(!safeOrigin(url,local.origin))event.preventDefault();});
  win.webContents.setWindowOpenHandler(()=>({action:'deny'}));
+ win.webContents.on('will-prevent-unload',event=>{
+   const choice=dialog.showMessageBoxSync(win,{type:'question',buttons:['继续等待保存','仍然退出'],
+     defaultId:0,cancelId:0,message:'聊天仍有未保存的更改。',detail:'请等待保存完成后再关闭。若选择仍然退出，最近的更改可能丢失。'});
+   if(choice===1)event.preventDefault();
+ });
  win.webContents.on('will-attach-webview',event=>event.preventDefault());
  win.once('ready-to-show',()=>win?.show());
  win.on('closed',()=>{win=null;});
@@ -77,7 +83,7 @@ async function run(){
  ]}]));
  await win.loadURL(local.origin+'/');
 }
-app.on('before-quit',()=>{
+app.on('will-quit',()=>{
  quitting=true;
  const child=active?.child;
  if(child){child.stdin.end();const timer=setTimeout(()=>{if(child.exitCode===null)child.kill();},1500);timer.unref();}

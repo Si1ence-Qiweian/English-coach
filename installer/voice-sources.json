@@ -1,0 +1,36 @@
+{
+  "python": {
+    "url": "https://www.python.org/ftp/python/3.12.9/python-3.12.9-embed-amd64.zip",
+    "sha256": "615861fb801e8b04c847598db4e1e46e4b046295017caa37cb5486dde72b5865",
+    "digest_source": "https://www.python.org/ftp/python/3.12.9/python-3.12.9-embed-amd64.zip.sigstore"
+  },
+  "whisper": {
+    "repository": "Systran/faster-whisper-base.en",
+    "revision": "3d3d5dee26484f91867d81cb899cfcf72b96be6c",
+    "files": {
+      "config.json": "models/whisper-base.en/config.json",
+      "model.bin": "models/whisper-base.en/model.bin",
+      "tokenizer.json": "models/whisper-base.en/tokenizer.json",
+      "vocabulary.txt": "models/whisper-base.en/vocabulary.txt",
+      "README.md": "models/whisper-base.en/README.md"
+    }
+  },
+  "voice": {
+    "repository": "rhasspy/piper-voices",
+    "revision": "9642c3d66c983be64ac78d7c95eaa30aee17f638",
+    "files": {
+      "en/en_US/kristin/medium/en_US-kristin-medium.onnx": "voices/en_US-kristin-medium.onnx",
+      "en/en_US/kristin/medium/en_US-kristin-medium.onnx.json": "voices/en_US-kristin-medium.onnx.json",
+      "en/en_US/kristin/medium/MODEL_CARD": "voices/MODEL_CARD"
+    }
+  },
+  "licenses": {
+    "Whisper-LICENSE": "https://raw.githubusercontent.com/openai/whisper/main/LICENSE"
+  },
+  "piper_source": "https://github.com/OHF-Voice/piper1-gpl/tree/v1.9.0",
+  "vcrt": {
+    "url": "https://aka.ms/vs/17/release/vc_redist.x64.exe",
+    "sha256": "cc0ff0eb1dc3f5188ae6300faef32bf5beeba4bdd6e8e445a9184072096b713b",
+    "version": "14.44.35211.0"
+  }
+}

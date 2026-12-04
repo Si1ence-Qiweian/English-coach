@@ -1,7 +1,8 @@
 param(
  [string]$Nsis='makensis.exe',
  [string]$ElectronDirectory,
- [switch]$PackedElectron
+ [switch]$PackedElectron,
+ [string]$ResourceEditor
 )
 $ErrorActionPreference='Stop'
 $root=Split-Path -Parent $PSScriptRoot
@@ -13,7 +14,8 @@ foreach($required in @('vendor\voice-engine.zip','voice-bundle.json')){
  if(!(Test-Path -LiteralPath (Join-Path $installer $required))){throw 'Build the bundled voice environment first.'}
 }
 New-Item -ItemType Directory -Force -Path (Join-Path $payload 'backend'),(Join-Path $payload 'licenses'),$stage | Out-Null
-foreach($name in @('main.cjs','launcher.cjs','package.json')){Copy-Item -LiteralPath (Join-Path $root $name) -Destination $payload -Force}
+Copy-Item -LiteralPath (Join-Path $root 'assets') -Destination $payload -Recurse -Force
+foreach($name in @('main.cjs','preload.cjs','launcher.cjs','package.json')){Copy-Item -LiteralPath (Join-Path $root $name) -Destination $payload -Force}
 Get-ChildItem -LiteralPath (Join-Path $root 'backend') -File | Where-Object {$_.Extension -in @('.py','.js','.html','.css','.txt')} | ForEach-Object {Copy-Item -LiteralPath $_.FullName -Destination (Join-Path $payload 'backend') -Force}
 foreach($name in @('LICENSE','THIRD_PARTY_NOTICES.md')){Copy-Item -LiteralPath (Join-Path $root $name) -Destination (Join-Path $payload 'licenses') -Force}
 Copy-Item -LiteralPath (Join-Path $root "docs\releases\v$version.md") -Destination (Join-Path $payload 'RELEASE-NOTES.md') -Force
@@ -24,7 +26,9 @@ if($ElectronDirectory){
    Copy-Item -Path (Join-Path $ElectronDirectory '*') -Destination (Join-Path $installer 'runtime') -Recurse -Force
  }
 }
-$out=Join-Path $stage "English-Coach-$version-Windows-x64-Setup.exe"
+if(!$ResourceEditor){$ResourceEditor=Join-Path $root 'build\tools\rcedit-x64.exe'}
+& (Join-Path $PSScriptRoot 'brand-runtime.ps1') -RuntimeDirectory (Join-Path $installer 'runtime') -ResourceEditor $ResourceEditor
+$out=Join-Path $stage "Voca-$version-Windows-x64-Setup.exe"
 $argsList=@('/DOFFLINE_RUNTIME',"/DOUT=$out")
 if($PackedElectron){$argsList+='/DPACKED_RUNTIME'}
 $argsList+=(Join-Path $installer 'installer.nsi')

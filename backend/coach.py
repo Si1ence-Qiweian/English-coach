@@ -215,7 +215,9 @@ def make_server(eng, port, chats=None):
         def do_GET(self):
             if self.path == "/":
                 self.send(200, page, "text/html")
-            elif self.path in {"/ui.css", "/ui.js", "/connection-ui.js", "/chat-ui.js", "/voice-ui.js"}:
+            elif self.path == '/voca.png':
+                self.send(200,(Path(__file__).resolve().parents[1]/'assets/voca.png').read_bytes(),'image/png')
+            elif self.path in {"/ui.css", "/ui.js", "/connection-ui.js", "/chat-ui.js", "/voice-ui.js", "/market-ui.js"}:
                 name = self.path[1:]
                 mime = "text/css" if name.endswith(".css") else "text/javascript"
                 self.send(200, Path(__file__).with_name(name).read_bytes(), mime)
@@ -228,6 +230,8 @@ def make_server(eng, port, chats=None):
                 self.send(403,{"error":"请从本机网页操作。"}); return
             if self.path not in {"/api/transcribe","/api/turn","/api/review",
                                  "/api/voices/list","/api/voices/preview","/api/voices/select",
+                                 "/api/voices/market-catalog","/api/voices/market-download","/api/voices/market-status",
+                                 "/api/voices/market-sample","/api/voices/market-cancel","/api/voices/market-delete",
                                  "/api/connection/get","/api/connection/save","/api/connection/test","/api/connection/models",
                                  *{"/api/chats/"+action for action in ("get","list","new","save","activate","archive","restore","delete","clear","export")}}:
                 self.send(404,{"error":"Not found"}); return

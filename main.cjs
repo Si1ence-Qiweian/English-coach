@@ -1,9 +1,13 @@
 'use strict';
-const {app,BrowserWindow,Menu,dialog,session}=require('electron');
+const {app,BrowserWindow,Menu,dialog,session,ipcMain,shell}=require('electron');
 const fs=require('node:fs');
 const path=require('node:path');
 const {resolveEngine,safeOrigin,startBackend}=require('./launcher.cjs');
-app.setName('Speaking Coach');
+// Preserve the beta.1 profile while allowing integration tests to supply isolated data.
+const defaultData=path.join(app.getPath('appData'),app.getName());
+if(app.getPath('userData')===defaultData)app.setPath('userData',path.join(app.getPath('appData'),'Speaking Coach'));
+app.setName('Voca');
+if(process.platform==='win32')app.setAppUserModelId('Si1ence.Voca');
 let win,active,quitting=false;
 const lock=app.requestSingleInstanceLock();
 if(!lock)app.quit();
@@ -11,7 +15,7 @@ else{
   app.on('second-instance',()=>{if(win){if(win.isMinimized())win.restore();win.focus();}});
   app.whenReady().then(run).catch(err=>{
     if(quitting)return;
-    dialog.showErrorBox('口语陪练未能启动',err.message);
+    dialog.showErrorBox('Voca 未能启动',err.message);
     app.quit();
   });
 }
@@ -48,9 +52,10 @@ async function run(){
  active=local;
  const ses=session.fromPartition('speaking-coach-local');
  win=new BrowserWindow({
-   width:1080,height:760,minWidth:500,minHeight:460,show:false,title:'英语口语陪练',
-   autoHideMenuBar:true,backgroundColor:'#2c2c2e',
-   webPreferences:{session:ses,nodeIntegration:false,contextIsolation:true,sandbox:true,webSecurity:true,webviewTag:false},
+   width:1080,height:760,minWidth:500,minHeight:460,show:false,title:'Voca',icon:path.join(__dirname,'assets','voca.ico'),
+   autoHideMenuBar:true,backgroundColor:'#10151f',
+   frame:false,
+   webPreferences:{session:ses,preload:path.join(__dirname,'preload.cjs'),nodeIntegration:false,contextIsolation:true,sandbox:true,webSecurity:true,webviewTag:false},
  });
  const own=(wc,origin)=>wc?.id===win?.webContents.id&&safeOrigin(origin,local.origin);
  ses.setPermissionCheckHandler((wc,perm,origin,details)=>perm==='media'&&own(wc,origin)&&details?.mediaType!=='video');
@@ -72,15 +77,37 @@ async function run(){
  local.child.once('exit',()=>{
    if(!quitting){dialog.showErrorBox('语音服务已退出','请重新打开桌面陪练；如果仍无法启动，检查原项目的 Python 环境。');app.quit();}
  });
- Menu.setApplicationMenu(Menu.buildFromTemplate([{label:'陪练',submenu:[
-   {label:'重新加载',role:'reload'},
-   {label:'更换语音环境文件夹',click:async()=>{
+ const fromMain=event=>event.sender===win?.webContents&&event.senderFrame===win.webContents.mainFrame&&safeOrigin(event.senderFrame.url,local.origin);
+ ipcMain.handle('coach:open-source',async(event,url)=>{
+  if(!fromMain(event)||typeof url!=='string'||url.length>2048)return false;
+  try{const link=new URL(url);if(link.origin!=='https://piperhub.org'||!/^\/model\/[a-z0-9_-]+\/$/.test(link.pathname)||link.search||link.hash)return false;await shell.openExternal(link.href);return true;}catch{return false;}
+ });
+ const windowState=()=>({maximized:win.isMaximized(),fullscreen:win.isFullScreen()});
+ ipcMain.handle('coach:window-state',event=>fromMain(event)?windowState():null);
+ for(const event of ['maximize','unmaximize','enter-full-screen','leave-full-screen'])
+  win.on(event,()=>win?.webContents.send('coach:window-state',windowState()));
+ let choosingEngine=false;
+ ipcMain.on('coach:desktop',async(event,action)=>{
+  if(!fromMain(event))return;
+  if(action==='close')win.close();
+  if(action==='minimize')win.minimize();
+  if(action==='maximize'){if(win.isFullScreen())win.setFullScreen(false);else if(win.isMaximized())win.unmaximize();else win.maximize();}
+  if(action==='fullscreen')win.setFullScreen(!win.isFullScreen());
+  if(action==='reload')win.reload();
+  if(action==='choose-engine'&&!choosingEngine){
+   choosingEngine=true;
+   try{
      const d=await dialog.showMessageBox(win,{type:'question',buttons:['取消','重启并选择'],defaultId:1,cancelId:0,
        message:'将关闭当前练习并重新选择语音环境。继续吗？'});
      if(d.response===1){app.relaunch({args:[...process.argv.slice(1).filter(a=>a!=='--choose-engine'),'--choose-engine']});app.quit();}
-   }},
-   {role:'quit',label:'退出'}
- ]}]));
+   }finally{choosingEngine=false;}
+  }
+ });
+ win.webContents.on('before-input-event',(event,input)=>{
+  if(input.type==='keyDown'&&(input.control||input.meta)&&input.key.toLowerCase()==='r'){event.preventDefault();win.reload();}
+  if(input.type==='keyDown'&&input.key==='F11'){event.preventDefault();win.setFullScreen(!win.isFullScreen());}
+ });
+ Menu.setApplicationMenu(null);
  await win.loadURL(local.origin+'/');
 }
 app.on('will-quit',()=>{

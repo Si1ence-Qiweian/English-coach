@@ -44,14 +44,14 @@ def main(publish):
     releases=api('GET','/releases?per_page=100')
     release=next((r for r in releases if r['tag_name']==TAG),None)
     if release and not release['draft']:raise RuntimeError('This prerelease is already published; refusing to overwrite it.')
-    files=[STAGE/f'English-Coach-{VERSION}-Windows-x64-Setup.exe',
-           STAGE/f'English-Coach-{VERSION}-ThirdParty-Sources.zip',STAGE/'SOURCE-MANIFEST.json',STAGE/'SHA256SUMS.txt']
+    files=[STAGE/f'Voca-{VERSION}-Windows-x64-Setup.exe',
+           STAGE/f'Voca-{VERSION}-ThirdParty-Sources.zip',STAGE/'SOURCE-MANIFEST.json',STAGE/'SHA256SUMS.txt']
     for file in files:
         if not file.is_file():raise RuntimeError('Missing asset: '+file.name)
     body=(ROOT/'docs/releases'/f'{TAG}.md').read_text(encoding='utf-8')
     if release is None:
         release=api('POST','/releases',dict(tag_name=TAG,target_commitish=commit,
-                    name='English-coach 第一版 '+TAG,body=body,draft=True,prerelease=True,make_latest='false'))
+                    name='Voca 第二版 '+TAG,body=body,draft=True,prerelease=True,make_latest='false'))
     (STAGE/'github-release-state.json').write_text(json.dumps({'id':release['id'],'tag':TAG,'commit':commit,'url':release['html_url']},indent=2),encoding='utf-8')
     for file in files:
         with file.open('rb') as stream:sha=hashlib.file_digest(stream,'sha256').hexdigest()

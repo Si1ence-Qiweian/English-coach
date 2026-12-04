@@ -19,7 +19,10 @@ app.whenReady().then(async()=>{
   await run(`log('learner','I would like to practise English.');log('coach','What would you like to talk about?');document.getElementById('draft').value='Keep this draft';document.querySelector('.settings-launch').click()`);
   await wait(`!document.getElementById('connection-url').disabled`);
   await click('[data-connection-action="models"]');
-  await wait(`document.querySelector('#connection-models option')?.value==='fixture:4b'`);
+  await wait(`!!document.querySelector('#connection-models option[value="fixture:4b"]')`);
+  await click('#connection-models + .glass-select');
+  await run(`Array.from(document.querySelectorAll('.glass-option')).find(x=>x.textContent==='fixture:4b').click()`);
+  assert.equal(await run(`document.getElementById('connection-model').value`),'fixture:4b');
   await click('[data-connection-action="test"]');await wait(`document.querySelector('[data-connection-root]').innerText.includes('连接成功')`);
   await win.webContents.insertCSS('*,*::before,*::after{animation:none!important;transition:none!important}');
   await new Promise(r=>setTimeout(r,350));

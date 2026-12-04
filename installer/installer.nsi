@@ -1,12 +1,12 @@
 ﻿Unicode true
 RequestExecutionLevel user
-Name "小七的英语口语陪练"
+Name "Voca"
 !ifndef OUT
-!define OUT "Speaking-Coach-Setup.exe"
+!define OUT "Voca-Setup.exe"
 !endif
 OutFile "${OUT}"
 InstallDir "$LOCALAPPDATA\Programs\XiaoqiSpeakingCoach"
-BrandingText "Speaking Coach 1.0.0-beta.1"
+BrandingText "Voca 1.0.0-beta.2"
 SetCompressor zlib
 ShowInstDetails show
 ShowUninstDetails show
@@ -14,16 +14,18 @@ ShowUninstDetails show
 !include "LogicLib.nsh"
 !include "x64.nsh"
 
+!define MUI_ICON "..\assets\voca.ico"
+!define MUI_UNICON "..\assets\voca.ico"
 !define MUI_ABORTWARNING
-!define MUI_WELCOMEPAGE_TITLE "安装英语口语陪练"
+!define MUI_WELCOMEPAGE_TITLE "安装 Voca"
 !ifdef OFFLINE_RUNTIME
 !define MUI_WELCOMEPAGE_TEXT "此包内置 Electron、Python、Whisper、Piper 和默认英语音色。安装后可直接使用语音；对话模型可选云端 API 或本地 Ollama。"
 !else
 !define MUI_WELCOMEPAGE_TEXT "此安装程序下载并验证 Electron，语音环境已内置。无需单独安装 Python 或语音模型；对话可选云端 API 或本地 Ollama。"
 !endif
-!define MUI_FINISHPAGE_RUN "$INSTDIR\runtime\electron.exe"
+!define MUI_FINISHPAGE_RUN "$INSTDIR\runtime\Voca.exe"
 !define MUI_FINISHPAGE_RUN_PARAMETERS "$\"$INSTDIR\app$\""
-!define MUI_FINISHPAGE_RUN_TEXT "打开英语口语陪练"
+!define MUI_FINISHPAGE_RUN_TEXT "打开 Voca"
 !define MUI_FINISHPAGE_RUN_NOTCHECKED
 
 !insertmacro MUI_PAGE_WELCOME
@@ -34,11 +36,11 @@ ShowUninstDetails show
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "SimpChinese"
 
-VIProductVersion "1.0.0.0"
-VIAddVersionKey /LANG=${LANG_SIMPCHINESE} "ProductName" "英语口语陪练"
-VIAddVersionKey /LANG=${LANG_SIMPCHINESE} "FileDescription" "英语口语陪练安装程序"
-VIAddVersionKey /LANG=${LANG_SIMPCHINESE} "FileVersion" "1.0.0-beta.1"
-VIAddVersionKey /LANG=${LANG_SIMPCHINESE} "LegalCopyright" "Speaking Coach"
+VIProductVersion "1.0.0.2"
+VIAddVersionKey /LANG=${LANG_SIMPCHINESE} "ProductName" "Voca"
+VIAddVersionKey /LANG=${LANG_SIMPCHINESE} "FileDescription" "Voca 安装程序"
+VIAddVersionKey /LANG=${LANG_SIMPCHINESE} "FileVersion" "1.0.0-beta.2"
+VIAddVersionKey /LANG=${LANG_SIMPCHINESE} "LegalCopyright" "Voca contributors"
 
 !define UNINST_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\XiaoqiSpeakingCoach"
 
@@ -55,7 +57,7 @@ Function .onInit
   safe:
 FunctionEnd
 
-Section "口语陪练（必选）" Core
+Section "Voca（必选）" Core
   SectionIn RO
   SetShellVarContext current
   InitPluginsDir
@@ -84,7 +86,7 @@ Section "口语陪练（必选）" Core
       unpackOK:
     !else
       SetOutPath "$INSTDIR\runtime"
-      File /r "runtime\*.*"
+      File /r /x electron.exe "runtime\*.*"
     !endif
   !else
     SetOutPath "$PLUGINSDIR"
@@ -99,7 +101,10 @@ Section "口语陪练（必选）" Core
     onlineOK:
   !endif
 
-  IfFileExists "$INSTDIR\runtime\electron.exe" runtimeOK
+  SetOutPath "$INSTDIR\runtime"
+  File /oname=Voca.exe "runtime\Voca.exe"
+  Delete "$INSTDIR\runtime\electron.exe"
+  IfFileExists "$INSTDIR\runtime\Voca.exe" runtimeOK
   Abort "Electron executable missing."
   runtimeOK:
   SetOutPath "$PLUGINSDIR"
@@ -120,23 +125,27 @@ Section "口语陪练（必选）" Core
 
   SetOutPath "$INSTDIR"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
-  WriteRegStr HKCU "${UNINST_KEY}" "DisplayName" "小七的英语口语陪练"
-  WriteRegStr HKCU "${UNINST_KEY}" "DisplayVersion" "1.0.0-beta.1"
-  WriteRegStr HKCU "${UNINST_KEY}" "Publisher" "Speaking Coach"
+  WriteRegStr HKCU "${UNINST_KEY}" "DisplayName" "Voca"
+  WriteRegStr HKCU "${UNINST_KEY}" "DisplayVersion" "1.0.0-beta.2"
+  WriteRegStr HKCU "${UNINST_KEY}" "Publisher" "Voca contributors"
   WriteRegStr HKCU "${UNINST_KEY}" "InstallLocation" "$INSTDIR"
-  WriteRegStr HKCU "${UNINST_KEY}" "DisplayIcon" "$INSTDIR\runtime\electron.exe"
+  WriteRegStr HKCU "${UNINST_KEY}" "DisplayIcon" "$INSTDIR\runtime\Voca.exe"
   WriteRegStr HKCU "${UNINST_KEY}" "UninstallString" '$\"$INSTDIR\Uninstall.exe$\"'
   WriteRegDWORD HKCU "${UNINST_KEY}" "NoModify" 1
   WriteRegDWORD HKCU "${UNINST_KEY}" "NoRepair" 1
-  CreateDirectory "$SMPROGRAMS\英语口语陪练"
-  CreateShortCut "$SMPROGRAMS\英语口语陪练\英语口语陪练.lnk" "$INSTDIR\runtime\electron.exe" '$\"$INSTDIR\app$\"'
-  CreateShortCut "$SMPROGRAMS\英语口语陪练\卸载.lnk" "$INSTDIR\Uninstall.exe"
+  Delete "$SMPROGRAMS\英语口语陪练\英语口语陪练.lnk"
+  Delete "$SMPROGRAMS\英语口语陪练\卸载.lnk"
+  RMDir "$SMPROGRAMS\英语口语陪练"
+  Delete "$DESKTOP\英语口语陪练.lnk"
+  CreateDirectory "$SMPROGRAMS\Voca"
+  CreateShortCut "$SMPROGRAMS\Voca\Voca.lnk" "$INSTDIR\runtime\Voca.exe" '$\"$INSTDIR\app$\"' '$INSTDIR\app\assets\voca.ico' 0
+  CreateShortCut "$SMPROGRAMS\Voca\卸载.lnk" "$INSTDIR\Uninstall.exe"
 SectionEnd
 
 Section /o "创建桌面快捷方式" Desk
   SetShellVarContext current
   SetOutPath "$INSTDIR"
-  CreateShortCut "$DESKTOP\英语口语陪练.lnk" "$INSTDIR\runtime\electron.exe" '$\"$INSTDIR\app$\"'
+  CreateShortCut "$DESKTOP\Voca.lnk" "$INSTDIR\runtime\Voca.exe" '$\"$INSTDIR\app$\"' '$INSTDIR\app\assets\voca.ico' 0
 SectionEnd
 
 Function un.onInit
@@ -152,10 +161,10 @@ FunctionEnd
 Section "Uninstall"
   SetShellVarContext current
   SetOutPath "$TEMP"
-  Delete "$SMPROGRAMS\英语口语陪练\英语口语陪练.lnk"
-  Delete "$SMPROGRAMS\英语口语陪练\卸载.lnk"
-  RMDir "$SMPROGRAMS\英语口语陪练"
-  Delete "$DESKTOP\英语口语陪练.lnk"
+  Delete "$SMPROGRAMS\Voca\Voca.lnk"
+  Delete "$SMPROGRAMS\Voca\卸载.lnk"
+  RMDir "$SMPROGRAMS\Voca"
+  Delete "$DESKTOP\Voca.lnk"
 
   ClearErrors
   RMDir /r "$INSTDIR\app"

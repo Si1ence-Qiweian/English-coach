@@ -3,8 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>英语口语陪练</title>
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'self'; script-src 'self' 'unsafe-inline' blob:; style-src 'self' 'unsafe-inline'; media-src data: blob:; worker-src blob:; base-uri 'none'; form-action 'none'">
+<title>Voca</title>
+<link rel="icon" href="voca.png" type="image/png">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'self'; img-src 'self'; script-src 'self' 'unsafe-inline' blob:; style-src 'self' 'unsafe-inline'; media-src data: blob:; worker-src blob:; base-uri 'none'; form-action 'none'">
 <style>
 :root{color-scheme:dark;--base:#1c1c1e;--mid:#2c2c2e;--light:#3a3a3c;--blue:#0a84ff;--line:rgba(255,255,255,.10);--ink:rgba(255,255,255,.92);--muted:rgba(255,255,255,.66);--faint:rgba(255,255,255,.55);--sans:-apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei UI",system-ui,sans-serif;--serif:Georgia,"Times New Roman","Songti SC","SimSun",serif}
 *{box-sizing:border-box}
@@ -58,8 +59,8 @@ button.primary{background:#0967bd;color:#fff}button.primary:hover:not(:disabled)
 </defs></svg>
 <div class="shell" id="shell">
 <header class="toolbar">
-  <div class="brand"><button id="sidebar-toggle" aria-controls="sidebar" aria-expanded="true" aria-label="切换侧边栏"><svg class="icon" aria-hidden="true"><use href="#i-sidebar"/></svg></button><span class="brand-mark"><svg class="icon" aria-hidden="true"><use href="#i-wave"/></svg></span><span class="local-label"><span class="dot"></span>本机模式</span></div>
-  <h1 class="toolbar-title">英语口语陪练</h1>
+  <div class="brand"><button id="sidebar-toggle" aria-controls="sidebar" aria-expanded="true" aria-label="切换侧边栏"><svg class="icon" aria-hidden="true"><use href="#i-sidebar"/></svg></button><span class="brand-mark"><img class="brand-icon" src="voca.png" alt=""></span><span class="local-label"><span class="dot"></span>本机模式</span></div>
+  <h1 class="toolbar-title">Voca</h1>
   <div class="toolbar-end"><button id="live" class="action" type="button" aria-haspopup="dialog"><svg class="icon" aria-hidden="true"><use href="#i-wave"/></svg><span class="tool-label" id="live-label">开启实时语音</span></button></div>
 </header>
 <aside id="sidebar" class="sidebar" aria-label="练习工作区">
@@ -74,7 +75,7 @@ button.primary{background:#0967bd;color:#fff}button.primary:hover:not(:disabled)
 <main class="work" aria-label="当前练习">
   <div class="context"><div class="crumb">工作区 <span aria-hidden="true">/</span> <strong id="scene-title">自定义练习</strong></div><div class="segment" role="group" aria-label="工作区视图"><button id="conversation-view" type="button" aria-pressed="true" aria-controls="conversation-panel">对话</button><button id="notes-view" type="button" aria-pressed="false" aria-controls="notes-panel">复盘</button></div></div>
   <section class="scroll" id="conversation-panel" aria-label="练习对话">
-    <div id="intro" class="content intro"><div class="intro-brand"><svg class="icon" aria-hidden="true"><use href="#i-chat"/></svg></div><div class="eyebrow">SPEAKING STUDIO</div><h2>今天想聊什么？</h2><p>可以直接输入一句英文，或让教练先开场。聊完再复盘，不必停下来纠正每个小错误。</p><button class="primary action" id="start" type="button">让教练开场</button></div>
+    <div id="intro" class="content intro"><div class="intro-brand"><img class="brand-icon" src="voca.png" alt=""></div><div class="eyebrow">VOCA / SPEAKING STUDIO</div><h2>今天想聊什么？</h2><p>可以直接输入一句英文，或让教练先开场。聊完再复盘，不必停下来纠正每个小错误。</p><button class="primary action" id="start" type="button">让教练开场</button></div>
     <div class="content" id="log" role="log" aria-label="对话消息" aria-live="polite" hidden></div>
   </section>
   <section class="scroll" id="notes-panel" aria-label="练习复盘" hidden><div class="content"><h2 class="note-title">练习复盘</h2><p id="notes-empty" class="note-blank">先聊几轮，再点「生成复盘」。这里会整理你的表达建议和一道重说练习。</p><div id="notes" class="notes" aria-live="polite"></div><button class="primary" id="review" type="button">生成复盘</button></div></section>
@@ -158,8 +159,12 @@ sidebar(!narrow.matches);
 narrow.addEventListener('change',e=>sidebar(!e.matches));
 $('sidebar-toggle').onclick=()=>sidebar($('sidebar-toggle').getAttribute('aria-expanded')!=='true');
 function view(notes=false){
-  $('conversation-panel').hidden=notes;$('notes-panel').hidden=!notes;
-  $('conversation-view').setAttribute('aria-pressed',String(!notes));$('notes-view').setAttribute('aria-pressed',String(notes));
+  const incoming=$(notes?'notes-panel':'conversation-panel'),outgoing=$(notes?'conversation-panel':'notes-panel');
+  const update=()=>{
+    $('conversation-panel').hidden=notes;$('notes-panel').hidden=!notes;
+    $('conversation-view').setAttribute('aria-pressed',String(!notes));$('notes-view').setAttribute('aria-pressed',String(notes));
+  };
+  if(incoming.hidden&&window.coachMotion)window.coachMotion.swap(outgoing,incoming,update);else update();
 }
 $('conversation-view').onclick=()=>view();
 $('notes-view').onclick=()=>view(true);
@@ -206,6 +211,7 @@ async function turn(text){
   if(text)log('learner',text);log('coach',r.reply);$('draft').value='';$('status').textContent=r.warning||'';if(audioTicket===speechEpoch)showAudio(r.audio);
 }
 function showAudio(src,valid=()=>true,onBlocked=()=>{}){
+  window.coachMarket?.audioChanged();
   window.coachVoices?.audioChanged();
   const a=$('audio');a.pause();a.removeAttribute('src');a.hidden=!src;
   if(!src){a.load();return;}
@@ -223,7 +229,7 @@ $('new-session').onclick=()=>{
 $('scene').oninput=()=>{$('scene-title').textContent=$('scene').value.trim()||'自定义练习';window.coachChats?.changed();};
 $('draft').oninput=controls;
 $('draft').onkeydown=e=>{
-  if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)&&!e.isComposing&&!$('send').disabled){e.preventDefault();$('send').click();}
+  if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&e.keyCode!==229){e.preventDefault();if(!e.repeat&&!$('send').disabled)$('send').click();}
 };
 $('send').onclick=()=>{const t=$('draft').value.trim();if(t)run('正在接话…',()=>turn(t));};
 $('review').onclick=()=>run('正在复盘…',async()=>{
@@ -359,6 +365,7 @@ controls();
 </script>
 <script src="connection-ui.js"></script>
 <script src="voice-ui.js"></script>
+<script src="market-ui.js"></script>
 <script src="ui.js"></script>
 <script src="chat-ui.js"></script>
 </body>

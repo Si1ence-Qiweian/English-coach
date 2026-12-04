@@ -23,6 +23,7 @@ class Voices:
         self.selected='default'
         self.revision=0
         self.warning=''
+        self.market_manager=None
         try:
             selected=json.loads(self.settings.read_text(encoding='utf-8'))['id']
             if selected in self.catalog():self.selected=selected
@@ -74,7 +75,15 @@ class Voices:
             catalog=self.catalog()
             items=[]
             for ident,path in catalog.items():
-                items.append(dict(id=ident,name=path.stem,default=ident=='default',source='内置 / 环境' if not ident.startswith('downloaded:') else '用户音色'))
+                name=path.stem
+                source='内置 / 环境' if not ident.startswith('downloaded:') else '用户音色'
+                if ident.startswith('downloaded:market/'):
+                    try:
+                        metadata=json.loads(path.with_name('market.json').read_text(encoding='utf-8'))
+                        if not isinstance(metadata,dict):raise ValueError('invalid metadata')
+                        name=str(metadata.get('name',name))[:250];source='PiperHub · '+str(metadata.get('author',''))[:100]
+                    except (OSError,ValueError,TypeError):pass
+                items.append(dict(id=ident,name=name,default=ident=='default',source=source))
             return dict(selected=self.selected,revision=self.revision,voices=items,warning=self.warning)
 
     def active(self):
@@ -92,6 +101,12 @@ class Voices:
             return self.render(self.active(),text),self.revision
 
     def handle(self, action, data):
+        if action.startswith('market-'):
+            with self.lock:
+                if self.market_manager is None:
+                    from market import Market
+                    self.market_manager=Market(self)
+            return self.market_manager.handle(action.removeprefix('market-'),data)
         if action=='list':return self.state()
         with self.lock:
             ident=data.get('id');path=self.resolve(ident)

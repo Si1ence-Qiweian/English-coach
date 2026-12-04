@@ -2,7 +2,9 @@
 
 ```text
 English-coach/
+  assets/                   Voca 原始图标与 Windows ICO
   main.cjs                  Electron 窗口、权限与生命周期
+  preload.cjs               隔离的桌面菜单与窗口主题桥接
   launcher.cjs              语音环境解析、后端进程管理
   start-windows.ps1         源码版桌面启动入口
   backend/                  运行时服务与前端资源
@@ -10,11 +12,13 @@ English-coach/
     connections.py          模型接口、配置与密钥保护
     chats.py                SQLite 聊天存储与归档
     voices.py               已安装音色管理和热切换
+    market.py               PiperHub 目录、后台下载与安装验证
     index.html              聊天与实时语音主页面
     ui.css / ui.js          视觉系统与设置导航
     connection-ui.js        模型连接设置
     chat-ui.js              聊天自动保存与归档界面
     voice-ui.js             试听与实时音色切换
+    market-ui.js            音色搜索、试听、下载与管理
   tests/
     test-launcher.cjs       环境与桌面启动器测试
     backend/                Python 后端测试与语音状态模拟

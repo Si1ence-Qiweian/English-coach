@@ -14,7 +14,8 @@ window.coachConnections=(()=>{
  <div class="glass-card"><h3>${cloud?'OpenAI 兼容连接':'Ollama 连接'} <span class="badge">${selected===current?'当前使用':'编辑配置'}</span></h3>
  <label class="setting-field">服务地址<input ${disabled} id="connection-url" aria-label="服务地址" value="${escape(p.base_url)}" placeholder="${cloud?'https://api.example.com/v1':'http://127.0.0.1:11434'}" autocomplete="off" maxlength="2048"></label>
  ${cloud?`<label class="setting-field">API Key<input ${disabled} type="password" id="connection-key" aria-label="API Key" value="${escape(p.api_key||'')}" placeholder="${p.has_key?'已安全保存；留空保留原密钥':'输入 API Key（无需密钥的服务可留空）'}" autocomplete="off" maxlength="8192"></label><label class="help"><input ${disabled} id="connection-clear" type="checkbox" ${p.clear_key?'checked':''}> 删除已保存密钥</label>`:''}
- <label class="setting-field">模型名称<input ${disabled} id="connection-model" aria-label="模型名称" value="${escape(p.model)}" placeholder="输入准确模型 ID" list="connection-models" maxlength="128"><datalist id="connection-models">${models.map(m=>`<option value="${escape(m)}"></option>`).join('')}</datalist></label>
+ <label class="setting-field">模型名称<input ${disabled} id="connection-model" aria-label="模型名称" value="${escape(p.model)}" placeholder="输入准确模型 ID" maxlength="128"></label>
+ ${!cloud&&models.length?`<label class="setting-field">已安装的本地模型<select ${disabled} id="connection-models" aria-label="已安装的本地模型"><option value="" disabled selected>选择模型，或在上方手动输入</option>${models.map(m=>`<option value="${escape(m)}">${escape(m)}</option>`).join('')}</select></label>`:''}
  ${cloud?`<label class="setting-field">JSON 输出格式<select ${disabled} id="connection-format" aria-label="JSON 输出格式"><option value="json_object" ${p.response_mode==='json_schema'?'':'selected'}>JSON 模式（兼容优先）</option><option value="json_schema" ${p.response_mode==='json_schema'?'selected':''}>严格 Schema（需模型支持）</option></select></label>`:''}
  <div style="display:flex;gap:8px;flex-wrap:wrap">${cloud?'':`<button ${disabled} class="ui-action" data-connection-action="models">获取本地模型</button>`}<button ${disabled} class="ui-action" data-connection-action="test">测试连接</button><button ${disabled} class="ui-action primary" data-connection-action="save">保存并使用</button></div>
  <p role="status" class="help" style="margin-top:16px">${escape(working?'正在处理，请稍候…':result)}</p></div>
@@ -22,7 +23,7 @@ window.coachConnections=(()=>{
  <p class="help">API Key 通过 Windows 当前用户加密后保存，不返回给界面。JSON 格式不兼容时，可更换输出格式或模型。</p>
  ${error?`<p class="stage-note" role="alert">${escape(error)}</p>`:''}${!loaded?'<button class="ui-action" data-connection-retry>重新读取配置</button>':''}</section>`;
  }
- function mount(root,refresh){
+ function mount(root,refresh,transition=refresh){
   notify=()=>{if(root.querySelector('[data-connection-root]'))refresh();};
   if(!loaded&&!error)load();
   root.querySelector('[data-connection-retry]')?.addEventListener('click',load);
@@ -30,8 +31,9 @@ window.coachConnections=(()=>{
   const input=(id,fn)=>root.querySelector('#'+id)?.addEventListener('input',e=>fn(e.target));
   input('connection-url',x=>{if(p.base_url!==x.value){p.has_key=false;p.api_key='';p.clear_key=true;consent=false;}p.base_url=x.value;const key=root.querySelector('#connection-key');if(key){key.value='';key.placeholder='地址已更改，请重新输入密钥';}const box=root.querySelector('#connection-consent');if(box)box.checked=false;});
   input('connection-model',x=>p.model=x.value);input('connection-key',x=>{p.api_key=x.value;p.clear_key=false;const box=root.querySelector('#connection-clear');if(box)box.checked=false;});
+  root.querySelector('#connection-models')?.addEventListener('change',e=>{p.model=e.target.value;root.querySelector('#connection-model').value=p.model;});
   input('connection-format',x=>p.response_mode=x.value);input('connection-clear',x=>{p.clear_key=x.checked;if(x.checked){p.api_key='';root.querySelector('#connection-key').value='';}});input('connection-consent',x=>consent=x.checked);
-  root.querySelectorAll('[data-connection-provider]').forEach(b=>b.onclick=()=>{selected=b.dataset.connectionProvider;error='';result='';models=[];refresh();});
+  root.querySelectorAll('[data-connection-provider]').forEach(b=>b.onclick=()=>{if(selected===b.dataset.connectionProvider)return;selected=b.dataset.connectionProvider;error='';result='';models=[];transition();});
   root.querySelectorAll('[data-connection-action]').forEach(b=>b.onclick=async()=>{
    const action=b.dataset.connectionAction;
    if(action==='save'&&selected==='cloud'&&!consent){error='请先确认云端文字发送说明。';refresh();return;}

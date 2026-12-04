@@ -1,0 +1,174 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>小七的英语口语陪练</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'self'; script-src 'unsafe-inline' blob:; style-src 'unsafe-inline'; media-src data: blob:; worker-src blob:; base-uri 'none'; form-action 'none'">
+<style>
+body{background:#f2f6f3;color:#193c31;font:16px/1.6 system-ui;margin:0;padding:2rem 1rem}main{max-width:700px;margin:auto;background:white;padding:1.5rem;border-radius:1rem}textarea,select,button{font:inherit}textarea{box-sizing:border-box;width:100%;padding:.5rem}button{margin:.2rem;padding:.35rem .7rem}section{white-space:pre-wrap;border-top:1px solid #ccd9d2;margin-top:1rem;padding:.6rem 0;overflow-wrap:anywhere}small{color:#465f53}audio{width:100%}
+</style>
+<main><h1>英语口语练习</h1><p>先聊，再复盘。录音转写后可修改，确认了才发给教练。</p>
+<label>场景 <select id="scene"><option value="lab">申请加入高分子实验室</option><option value="campus">认识新同学</option><option value="free">日常聊天</option></select></label>
+<button id="start">开始 / 重开</button> <label><input id="voice" type="checkbox" checked> 播放英文</label>
+<p><button id="live">开启实时语音</button> <small>开启后停顿就发送；开口可打断朗读。建议戴耳机。</small></p>
+<section id="log" aria-live="polite"></section>
+<button id="rec">开始录音</button><button id="stop" disabled>停止并转写</button>
+<textarea id="draft" aria-label="英文原句" placeholder="也可以直接输入英文"></textarea>
+<button id="send">确认原句并接话</button><button id="review">复盘</button>
+<audio id="audio" controls></audio><p id="status" role="status"></p><section id="notes"></section>
+<small>录音和练习记录不会上传，也不会由本应用长期保存。更换场景会开启新练习。</small></main>
+<script id="live-core">
+class SpeechSegments {
+  constructor(rate, {onStart,onEnd}) {
+    this.rate=rate;this.onStart=onStart;this.onEnd=onEnd;this.noise=.004;
+    this.before=[];this.beforeN=0;this.data=null;this.run=0;this.total=0;this.quiet=0;this.voiced=0;
+  }
+  push(x, rms) {
+    if (!x.length) return;
+    const loud=rms>=Math.min(.065,Math.max(.014, this.noise*3));
+    if (!this.data) {
+      if (!loud) this.noise=.96*this.noise+.04*rms;
+      this.before.push(x);this.beforeN+=x.length;
+      while(this.before.length>1&&this.beforeN-this.before[0].length>this.rate*.24) this.beforeN-=this.before.shift().length;
+      this.run=loud?this.run+x.length:0;
+      if(this.run>=this.rate*.10) {
+        this.data=this.before;this.total=this.beforeN;this.voiced=this.run;this.quiet=0;
+        this.before=[];this.beforeN=0;this.run=0;this.onStart();
+      }
+      return;
+    }
+    this.data.push(x);this.total+=x.length;
+    if(loud){this.quiet=0;this.voiced+=x.length;}else this.quiet+=x.length;
+    if(this.quiet>=this.rate*.72||this.total>=this.rate*20){
+      const data=this.data, voiced=this.voiced;
+      this.data=null;this.total=0;this.voiced=0;this.quiet=0;
+      if(voiced>=this.rate*.18)this.onEnd(data);
+      else this.onEnd(null);
+    }
+  }
+}
+function makeWav(chunks, rate) {
+  const samples=chunks.reduce((n,c)=>n+c.length,0);
+  const bytes=new ArrayBuffer(44+samples*2), d=new DataView(bytes);
+  const tag=(i,s)=>{for(let j=0;j<s.length;j++)d.setUint8(i+j,s.charCodeAt(j));};
+  tag(0,'RIFF');d.setUint32(4,36+samples*2,true);tag(8,'WAVE');tag(12,'fmt ');
+  d.setUint32(16,16,true);d.setUint16(20,1,true);d.setUint16(22,1,true);
+  d.setUint32(24,rate,true);d.setUint32(28,rate*2,true);d.setUint16(32,2,true);d.setUint16(34,16,true);
+  tag(36,'data');d.setUint32(40,samples*2,true);
+  let i=44;
+  for(const chunk of chunks) for(const n of chunk){const v=Math.max(-1,Math.min(1,n));d.setInt16(i,v<0?v*32768:v*32767,true);i+=2;}
+  return new Blob([bytes],{type:'audio/wav'});
+}
+class TurnGate {
+  constructor(){this.seq=0;this.controller=null;}
+  replace(){this.controller?.abort();this.controller=new AbortController();return ++this.seq;}
+  current(seq){return this.seq===seq&&!this.controller?.signal.aborted;}
+  cancel(){this.controller?.abort();this.seq++;}
+}
+
+</script>
+<script id="app-ui">
+const $=id=>document.getElementById(id);
+let history=[], busy=false, recording, liveOn=false, liveStarting=false;
+function controls(){for(const id of ['start','rec','send','review','scene','draft']) $(id).disabled=busy||!!recording||liveOn||liveStarting;
+  $('stop').disabled=busy||!recording||liveOn;
+  $('live').disabled=busy||!!recording||liveStarting;}
+function log(role, text){history.push({role,text}); $('log').textContent=history.map(i=>(i.role==='learner'?'You: ':'Coach: ')+i.text).join('\n\n');}
+function reset(){history=[];for(const id of ['log','notes','status']) $(id).textContent='';$('draft').value='';$('audio').removeAttribute('src');}
+async function post(path, data, signal){const r=await fetch('/api/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data),signal});const j=await r.json(); if(!r.ok)throw Error(j.error||'请求失败');return j;}
+async function run(label, fn){if(busy)return;busy=true;controls();$('status').textContent=label; try{await fn();}catch(e){$('status').textContent=e.message;}finally{busy=false;controls();}}
+async function turn(text){const r=await post('turn',{scenario:$('scene').value,history:history.slice(-16),text,voice:$('voice').checked});if(text)log('learner',text);log('coach',r.reply);
+  $('draft').value='';$('status').textContent=r.warning||'';showAudio(r.audio);}
+function showAudio(src,valid=()=>true){
+  const a=$('audio');a.pause();a.removeAttribute('src');
+  if(!src){a.load();return;}
+  a.src='data:audio/wav;base64,'+src;
+  a.play().catch(e=>{if(valid()&&e.name!=='AbortError')$('status').textContent='浏览器没自动播放，请点播放器的 ▶。';});
+}
+$('start').onclick=()=>{reset();run('正在准备开场…',()=>turn(''));};
+$('scene').onchange=reset;
+$('send').onclick=()=>{const t=$('draft').value.trim();if(t)run('正在接话…',()=>turn(t));};
+$('review').onclick=()=>run('正在复盘…',async()=>{const r=await post('review',{scenario:$('scene').value,history:history.slice(-16)});$('notes').textContent=r.feedback.map(x=>x.observed+' → '+x.rewrite+'\n'+x.why_zh).join('\n\n')+'\n\n重说练习：'+r.retry;$('status').textContent='';});
+$('rec').onclick=()=>run('等待麦克风权限…',async()=>{
+  if(!navigator.mediaDevices||!window.MediaRecorder)throw Error('请用支持麦克风的 Edge 或 Chrome 打开本机地址。');
+  const stream=await navigator.mediaDevices.getUserMedia({audio:true});let rec;
+  try{rec=new MediaRecorder(stream);rec.start();}catch(e){stream.getTracks().forEach(t=>t.stop());throw e;}
+  const chunks=[];recording=rec;
+  const limit=setTimeout(()=>{if(rec.state==='recording')rec.stop();},45000);
+  rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data);};
+  rec.onstop=()=>{clearTimeout(limit);stream.getTracks().forEach(t=>t.stop());recording=null;
+    run('正在转写…',async()=>{const blob=new Blob(chunks);const b64=await new Promise((yes,no)=>{const rd=new FileReader();rd.onload=()=>yes(rd.result.split(',')[1]);rd.onerror=no;rd.readAsDataURL(blob);});
+      const r=await post('transcribe',{audio:b64});$('draft').value=r.text;$('status').textContent=r.text?'请先检查原句，再提交。':'没听清，试试靠近麦克风再录。';});
+  };$('status').textContent='录音中，最多 45 秒。';
+});
+$('stop').onclick=()=>{if(recording?.state==='recording')recording.stop();};
+const gate=new TurnGate();
+let mic=null, micCtx=null, micNode=null, pendingAudio=null;
+const workletSource = 'class CoachCapture extends AudioWorkletProcessor{constructor(){super();this.buf=new Float32Array(Math.ceil(sampleRate*.03/128)*128);this.n=0;}process(i){const a=i[0]?.[0];if(!a)return true;for(const x of a){this.buf[this.n++]=x;if(this.n===this.buf.length){let sum=0;for(const y of this.buf)sum+=y*y;const buf=this.buf;this.port.postMessage({buf,rms:Math.sqrt(sum/buf.length)},[buf.buffer]);this.buf=new Float32Array(buf.length||Math.ceil(sampleRate*.03/128)*128);this.n=0;}}return true;}}registerProcessor("coach-capture",CoachCapture);';
+function b64(blob){
+  return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result.split(',')[1]);reader.onerror=reject;reader.readAsDataURL(blob);});
+}
+function stopLive() {
+  liveOn=false; gate.cancel(); pendingAudio=null;
+  if(micNode) {micNode.port.onmessage=null;micNode.disconnect();}
+  mic?.getTracks().forEach(t=>t.stop()); micCtx?.close().catch(()=>{});
+  mic=null;micCtx=null;micNode=null;
+  $('audio').pause(); $('status').textContent='实时模式已停止，麦克风已关闭。';
+  $('live').textContent='开启实时语音'; controls();
+}
+async function onLiveSentence(chunks, rate, seq) {
+  if(!liveOn||!gate.current(seq))return;
+  if(!chunks){$('status').textContent='没听到完整一句，可以继续说。';return;}
+  const signal=gate.controller.signal;
+  $('status').textContent='正在转写…';
+  try {
+    const encoded=await b64(makeWav(chunks,rate));
+    if(!liveOn||!gate.current(seq))return;
+    const {text}=await post('transcribe',{audio:encoded},signal);
+    if(!liveOn||!gate.current(seq))return;
+    if(!text){$('status').textContent='没听清，请再说一次。';return;}
+    $('status').textContent='教练在想怎么接话…';
+    const r=await post('turn',{scenario:$('scene').value,history:history.slice(-16),text,voice:$('voice').checked},signal);
+    if(!liveOn||!gate.current(seq))return;
+    log('learner',text);log('coach',r.reply);
+    $('status').textContent=r.warning||'可以继续说，也可以打断朗读。';
+    showAudio(r.audio,()=>liveOn&&gate.current(seq));
+  } catch(e) {
+    if(liveOn&&gate.current(seq)&&e.name!=='AbortError')$('status').textContent=e.message+' 可以直接再说一次。';
+  }
+}
+$('live').onclick=async()=>{
+  if(liveOn){stopLive();return;}
+  if(liveStarting||busy||recording)return;
+  if(!navigator.mediaDevices||!window.AudioContext||!window.AudioWorkletNode){
+    $('status').textContent='请在 Chrome 或 Edge 中打开本机地址，或改用手动录音。';return;
+  }
+  liveStarting=true;controls();$('status').textContent='等待麦克风权限…';
+  try {
+    micCtx=new AudioContext({sampleRate:48000});
+    await micCtx.resume();
+    mic=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true,noiseSuppression:true,autoGainControl:false}});
+    const url=URL.createObjectURL(new Blob([workletSource],{type:'text/javascript'}));
+    try{await micCtx.audioWorklet.addModule(url);}finally{URL.revokeObjectURL(url);}
+    const rate=micCtx.sampleRate, source=micCtx.createMediaStreamSource(mic);
+    micNode=new AudioWorkletNode(micCtx,'coach-capture');
+    const silent=micCtx.createGain();silent.gain.value=0;
+    source.connect(micNode).connect(silent).connect(micCtx.destination);
+    const detector=new SpeechSegments(rate,{
+      onStart:()=>{
+        pendingAudio=gate.replace();
+        $('audio').pause();
+        $('audio').removeAttribute('src');
+        $('audio').load();
+        $('status').textContent='正在听你说…';
+      },
+      onEnd:chunks=>onLiveSentence(chunks,rate,pendingAudio)
+    });
+    micNode.port.onmessage=e=>{if(liveOn)detector.push(e.data.buf,e.data.rms);};
+    for(const track of mic.getTracks())track.onended=()=>{if(liveOn)stopLive();};
+    liveOn=true; $('live').textContent='关闭实时语音';
+    $('status').textContent='可以直接开口。实时模式会自动发送转写；要先校对原句，请切回手动模式。';
+  } catch(e) {
+    stopLive();$('status').textContent='无法启用实时语音：'+e.message+'。可以先用手动录音。';
+  } finally {liveStarting=false;controls();}
+};
+window.addEventListener('pagehide',()=>{if(liveOn||liveStarting)stopLive();});
+
+</script></html>

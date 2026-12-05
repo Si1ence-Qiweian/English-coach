@@ -8,6 +8,12 @@ const defaultData=path.join(app.getPath('appData'),app.getName());
 if(app.getPath('userData')===defaultData)app.setPath('userData',path.join(app.getPath('appData'),'Speaking Coach'));
 app.setName('Voca');
 if(process.platform==='win32')app.setAppUserModelId('Si1ence.Voca');
+function desktopText(chinese,english){
+ try{
+  if(fs.readFileSync(path.join(app.getPath('userData'),'ui-language.txt'),'utf8').trim()==='en')return english;
+ }catch{}
+ return chinese;
+}
 let win,active,quitting=false;
 const lock=app.requestSingleInstanceLock();
 if(!lock)app.quit();
@@ -15,7 +21,7 @@ else{
   app.on('second-instance',()=>{if(win){if(win.isMinimized())win.restore();win.focus();}});
   app.whenReady().then(run).catch(err=>{
     if(quitting)return;
-    dialog.showErrorBox('Voca 未能启动',err.message);
+    dialog.showErrorBox(desktopText('Voca 未能启动','Voca could not start'),err.message);
     app.quit();
   });
 }
@@ -30,15 +36,15 @@ async function engineDirectory(reset=false){
  let engine=candidates.map(p=>resolveEngine(p)).find(Boolean);
  while(!engine){
    const d=await dialog.showOpenDialog({
-     title:'选择语音环境（内置环境未找到）',
+     title:desktopText('选择语音环境（内置环境未找到）','Choose a speech environment'),
      defaultPath:downloads,properties:['openDirectory'],
-     buttonLabel:'使用此文件夹',
-     message:'请选择含 engine.json 的语音环境，或含 .venv 和 voices 的旧版目录。正式内置安装包无需此步骤。'
+     buttonLabel:desktopText('使用此文件夹','Use this folder'),
+     message:desktopText('请选择含 engine.json 的语音环境，或含 .venv 和 voices 的旧版目录。正式内置安装包无需此步骤。','Choose a speech environment with engine.json, or a legacy folder with .venv and voices.')
    });
    if(d.canceled)return null;
    engine=resolveEngine(d.filePaths[0]);
-   if(!engine)await dialog.showMessageBox({type:'warning',title:'不是已配置的语音目录',
-     message:'找不到项目的 Python 或 Piper 音色。请选择以前装好语音依赖的目录，通常是旧版 speaking-coach 文件夹。'});
+   if(!engine)await dialog.showMessageBox({type:'warning',title:desktopText('不是已配置的语音目录','Speech environment not found'),
+     message:desktopText('找不到项目的 Python 或 Piper 音色。请选择以前装好语音依赖的目录，通常是旧版 speaking-coach 文件夹。','Python or Piper voice files are missing. Choose a folder that already has the speech dependencies installed.')});
  }
  try{fs.mkdirSync(path.dirname(info),{recursive:true});fs.writeFileSync(info,JSON.stringify({engineDir:engine.root},null,2));}
  catch{}
@@ -67,15 +73,15 @@ async function run(){
  win.webContents.on('will-navigate',(event,url)=>{if(!safeOrigin(url,local.origin))event.preventDefault();});
  win.webContents.setWindowOpenHandler(()=>({action:'deny'}));
  win.webContents.on('will-prevent-unload',event=>{
-   const choice=dialog.showMessageBoxSync(win,{type:'question',buttons:['继续等待保存','仍然退出'],
-     defaultId:0,cancelId:0,message:'聊天仍有未保存的更改。',detail:'请等待保存完成后再关闭。若选择仍然退出，最近的更改可能丢失。'});
+   const choice=dialog.showMessageBoxSync(win,{type:'question',buttons:[desktopText('继续等待保存','Wait for save'),desktopText('仍然退出','Quit anyway')],
+     defaultId:0,cancelId:0,message:desktopText('聊天仍有未保存的更改。','Your chat has unsaved changes.'),detail:desktopText('请等待保存完成后再关闭。若选择仍然退出，最近的更改可能丢失。','Wait for saving to finish. If you quit now, recent changes may be lost.')});
    if(choice===1)event.preventDefault();
  });
  win.webContents.on('will-attach-webview',event=>event.preventDefault());
  win.once('ready-to-show',()=>win?.show());
  win.on('closed',()=>{win=null;});
  local.child.once('exit',()=>{
-   if(!quitting){dialog.showErrorBox('语音服务已退出','请重新打开桌面陪练；如果仍无法启动，检查原项目的 Python 环境。');app.quit();}
+   if(!quitting){dialog.showErrorBox(desktopText('语音服务已退出','The speech service stopped'),desktopText('请重新打开桌面陪练；如果仍无法启动，检查原项目的 Python 环境。','Reopen Voca. If it still cannot start, check the Python speech environment.'));app.quit();}
  });
  const fromMain=event=>event.sender===win?.webContents&&event.senderFrame===win.webContents.mainFrame&&safeOrigin(event.senderFrame.url,local.origin);
  ipcMain.handle('coach:open-source',async(event,url)=>{
@@ -97,8 +103,8 @@ async function run(){
   if(action==='choose-engine'&&!choosingEngine){
    choosingEngine=true;
    try{
-     const d=await dialog.showMessageBox(win,{type:'question',buttons:['取消','重启并选择'],defaultId:1,cancelId:0,
-       message:'将关闭当前练习并重新选择语音环境。继续吗？'});
+     const d=await dialog.showMessageBox(win,{type:'question',buttons:[desktopText('取消','Cancel'),desktopText('重启并选择','Restart and choose')],defaultId:1,cancelId:0,
+       message:desktopText('将关闭当前练习并重新选择语音环境。继续吗？','Restart Voca to choose a different speech environment?')});
      if(d.response===1){app.relaunch({args:[...process.argv.slice(1).filter(a=>a!=='--choose-engine'),'--choose-engine']});app.quit();}
    }finally{choosingEngine=false;}
   }

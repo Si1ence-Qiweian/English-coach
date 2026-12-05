@@ -29,7 +29,7 @@ if($ElectronDirectory){
 if(!$ResourceEditor){$ResourceEditor=Join-Path $root 'build\tools\rcedit-x64.exe'}
 & (Join-Path $PSScriptRoot 'brand-runtime.ps1') -RuntimeDirectory (Join-Path $installer 'runtime') -ResourceEditor $ResourceEditor
 $out=Join-Path $stage "Voca-$version-Windows-x64-Setup.exe"
-$argsList=@('/DOFFLINE_RUNTIME',"/DOUT=$out")
+$argsList=@('/DOFFLINE_RUNTIME',"/DAPP_VERSION=$version","/DOUT=$out")
 if($PackedElectron){$argsList+='/DPACKED_RUNTIME'}
 $argsList+=(Join-Path $installer 'installer.nsi')
 & $Nsis @argsList

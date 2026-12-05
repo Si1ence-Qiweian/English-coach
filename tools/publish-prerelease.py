@@ -51,7 +51,7 @@ def main(publish):
     body=(ROOT/'docs/releases'/f'{TAG}.md').read_text(encoding='utf-8')
     if release is None:
         release=api('POST','/releases',dict(tag_name=TAG,target_commitish=commit,
-                    name='Voca 第二版 '+TAG,body=body,draft=True,prerelease=True,make_latest='false'))
+                    name='Voca '+TAG,body=body,draft=True,prerelease=True,make_latest='false'))
     (STAGE/'github-release-state.json').write_text(json.dumps({'id':release['id'],'tag':TAG,'commit':commit,'url':release['html_url']},indent=2),encoding='utf-8')
     for file in files:
         with file.open('rb') as stream:sha=hashlib.file_digest(stream,'sha256').hexdigest()

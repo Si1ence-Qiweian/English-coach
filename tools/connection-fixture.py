@@ -15,7 +15,10 @@ from voices import Voices
 
 class FakeModel(BaseHTTPRequestHandler):
     def do_GET(self):
-        self.reply({'models':[{'name':'fixture:4b'}]})
+        if self.path.endswith('/models'):
+            self.reply({'data':[{'id':'fixture:4b'}]})
+        else:
+            self.reply({'models':[{'name':'fixture:4b'}]})
     def do_POST(self):
         data=json.loads(self.rfile.read(int(self.headers['Content-Length'])))
         if self.path.startswith('/invalid'):

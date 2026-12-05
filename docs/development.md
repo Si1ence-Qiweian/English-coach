@@ -4,6 +4,8 @@
 
 ## 从源码运行
 
+本地开发工作区可双击 `Start-Voca.cmd`：优先使用 `installer/runtime/Voca.exe`，其次复用已安装的 Voca 运行时；两者均加载当前源码。没有这两个运行时时会转入原有 Windows 启动脚本。先完全退出正在运行的 Voca，避免单实例机制唤起旧进程。源码改动不会自动更新 `dist/` 中的安装包。
+
 下载仓库 ZIP 并解压（或用 Git 克隆）。在 Windows 项目根目录双击 `Start-Speaking-Coach.cmd`。第一次从 Electron 官方发布页下载并校验运行时，之后复用本目录的 `.electron-cache`，不需要 Node.js。应用打开时选择安装指南创建的语音目录。
 
 也可安装 Node.js，在根目录执行 `npm install` 和 `npm start`；这是开发方式，不是安装版的前置要求。
@@ -29,7 +31,7 @@ $target = 'installer\payload\app'
 New-Item -ItemType Directory -Force -Path "$target\backend" | Out-Null
 Copy-Item main.cjs,preload.cjs,launcher.cjs,package.json -Destination $target
 Copy-Item assets -Destination $target -Recurse -Force
-Copy-Item backend\coach.py,backend\connections.py,backend\chats.py,backend\voices.py,backend\market.py,backend\index.html,backend\ui.css,backend\ui.js,backend\connection-ui.js,backend\chat-ui.js,backend\voice-ui.js,backend\market-ui.js,backend\requirements.txt -Destination "$target\backend"
+Copy-Item backend\coach.py,backend\connections.py,backend\chats.py,backend\voices.py,backend\market.py,backend\index.html,backend\ui.css,backend\ui.js,backend\locale.js,backend\connection-ui.js,backend\chat-ui.js,backend\voice-ui.js,backend\market-ui.js,backend\requirements.txt -Destination "$target\backend"
 Push-Location installer
 try {
   makensis.exe /DOUT=Speaking-Coach-Setup-Online.exe installer.nsi

@@ -1,4 +1,6 @@
-"""Local text-only chat storage with atomic SQLite updates and revision checks."""
+"""Local chat and participant display settings stored in SQLite."""
+import base64
+import binascii
 from datetime import datetime, timezone
 from contextlib import contextmanager
 import json
@@ -16,6 +18,26 @@ class Chats:
         with self.connect() as db:
             db.execute('CREATE TABLE IF NOT EXISTS chats (id TEXT PRIMARY KEY, payload TEXT NOT NULL, archived INTEGER NOT NULL DEFAULT 0, revision INTEGER NOT NULL DEFAULT 0, updated TEXT NOT NULL)')
             db.execute('CREATE TABLE IF NOT EXISTS state (key TEXT PRIMARY KEY, value TEXT NOT NULL)')
+            db.execute('CREATE TABLE IF NOT EXISTS participants (role TEXT PRIMARY KEY, name TEXT NOT NULL, avatar TEXT NOT NULL)')
+
+    def participants(self, action, data):
+        with self.lock, self.connect() as db:
+            if action == 'save':
+                role, name, avatar = (data.get(key) for key in ('role', 'name', 'avatar'))
+                if role not in ('learner', 'coach') or not isinstance(name, str) or len(name) > 40:
+                    raise ValueError('请输入不超过 40 个字符的名称。')
+                if not isinstance(avatar, str) or len(avatar) > 96_000:
+                    raise ValueError('头像文件无效或过大。')
+                if avatar:
+                    try:
+                        image = base64.b64decode(avatar, validate=True)
+                    except (ValueError, binascii.Error):
+                        raise ValueError('头像文件无效。') from None
+                    if image[:4] != b'RIFF' or image[8:12] != b'WEBP':
+                        raise ValueError('头像文件无效。')
+                db.execute('INSERT OR REPLACE INTO participants VALUES (?, ?, ?)', (role, name.strip(), avatar))
+            return {role: {'name': name, 'avatar': avatar}
+                    for role, name, avatar in db.execute('SELECT role, name, avatar FROM participants')}
 
     @contextmanager
     def connect(self):
@@ -85,8 +107,8 @@ class Chats:
         result=[]
         for ident,payload,archived,updated in db.execute('SELECT id,payload,archived,updated FROM chats ORDER BY updated DESC'):
             chat=json.loads(payload)
-            title=chat['scenario'].strip() or next((m['text'].strip() for m in chat['history'] if m['role']=='learner' and m['text'].strip()),'未命名练习')
-            result.append(dict(id=ident,title=title[:48],archived=bool(archived),updated=updated,messages=len(chat['history'])))
+            title=chat['scenario'].strip() or next((m['text'].strip() for m in chat['history'] if m['role']=='learner' and m['text'].strip()),'')
+            result.append(dict(id=ident,title=title[:48] or '未命名练习',untitled=not title,archived=bool(archived),updated=updated,messages=len(chat['history'])))
         return result
 
     def handle(self, action, data):

@@ -16,6 +16,15 @@ app.whenReady().then(async()=>{
   const click=selector=>run(`document.querySelector(${JSON.stringify(selector)}).click()`);
   const fill=(id,value)=>run(`{const x=document.getElementById(${JSON.stringify(id)});x.value=${JSON.stringify(value)};x.dispatchEvent(new Event('input',{bubbles:true}));}`);
   await wait(`window.coachChats&&!window.coachChats.locked`);
+  await wait(`document.querySelector('.local-label').dataset.connection==='connected'`);
+  assert.equal(await run(`!!document.querySelector('.toolbar #live')`),false);
+  assert.deepEqual(await run(`Array.from(document.querySelectorAll('.voice-controls>button')).slice(0,3).map(x=>x.id)`),['rec','live','voice-toggle']);
+  assert.ok(await run(`parseFloat(getComputedStyle(document.querySelector('.toolbar-title')).fontSize)>=21&&Number(getComputedStyle(document.querySelector('.toolbar-title')).fontWeight)>=600`));
+  assert.ok(await run(`Math.abs(document.querySelector('.toolbar-title').getBoundingClientRect().left+document.querySelector('.toolbar-title').getBoundingClientRect().width/2-innerWidth/2)<2`));
+  await click('#voice-toggle');assert.equal(await run(`document.getElementById('voice').checked`),false);
+  assert.equal(await run(`document.getElementById('voice-toggle').getAttribute('aria-pressed')`),'false');
+  await click('#voice-toggle');assert.equal(await run(`document.getElementById('voice').checked`),true);
+  assert.equal(await run(`getComputedStyle(document.querySelector('.dot')).backgroundColor`),'rgb(143, 223, 195)');
   await run(`log('learner','I would like to practise English.');log('coach','What would you like to talk about?');document.getElementById('draft').value='Keep this draft';document.querySelector('.settings-launch').click()`);
   await wait(`!document.getElementById('connection-url').disabled`);
   await click('[data-connection-action="models"]');
@@ -28,7 +37,20 @@ app.whenReady().then(async()=>{
   await new Promise(r=>setTimeout(r,350));
   fs.writeFileSync(path.join(root,'outputs/ui/03-settings-ollama.png'),(await win.webContents.capturePage()).toPNG());
   await click('[data-connection-provider="cloud"]');
-  await fill('connection-url',info.base+'/v1');await fill('connection-model','fixture:4b');await fill('connection-key','ui-dummy-key-not-real');
+  await click('#cloud-service + .glass-select');
+  await run(`Array.from(document.querySelectorAll('.glass-option')).find(x=>x.textContent==='DeepSeek').click()`);
+  assert.equal(await run(`document.getElementById('connection-url').value`),'https://api.deepseek.com');
+  assert.ok(await run(`document.getElementById('connection-url').closest('label').hidden`));
+  await fill('connection-key','preset-dummy-key');
+  await click('#cloud-service + .glass-select');
+  await run(`Array.from(document.querySelectorAll('.glass-option')).find(x=>x.textContent==='自定义 OpenAI 兼容服务').click()`);
+  assert.equal(await run(`document.getElementById('connection-key').value`),'');
+  await fill('connection-url',info.base+'/v1');await fill('connection-key','ui-dummy-key-not-real');
+  await click('[data-connection-action="models"]');
+  await wait(`!!document.querySelector('#connection-models option[value="fixture:4b"]')`);
+  await click('#connection-models + .glass-select');
+  await run(`Array.from(document.querySelectorAll('.glass-option')).find(x=>x.textContent==='fixture:4b').click()`);
+  assert.equal(await run(`document.getElementById('connection-model').value`),'fixture:4b');
   await click('[data-connection-action="save"]');assert.ok(await run(`document.querySelector('[role=alert]').innerText.includes('确认')`));
   await click('#connection-consent');
   // click() generates input/change for a checkbox in Chromium.
@@ -48,6 +70,14 @@ app.whenReady().then(async()=>{
   assert.equal(await run(`document.getElementById('connection-key').value`),'');
   assert.ok(await run(`document.getElementById('connection-key').placeholder.includes('已安全保存')`));
   await fill('connection-url',info.base+'/invalid');await click('[data-connection-action="test"]');await wait(`document.querySelector('[role=alert]')?.innerText.includes('API Key 无效')`);
+  // A newer failed self-check must win over an older successful response.
+  await run(`window.healthFetch=window.fetch;window.healthCalls=0;window.fetch=(url,...args)=>String(url).endsWith('/connection/health')?(++window.healthCalls===1?new Promise(resolve=>window.releaseOldHealth=()=>resolve(new Response(JSON.stringify({ok:true,message:'old success'}),{status:200}))):Promise.resolve(new Response(JSON.stringify({error:'Test connection failed'}),{status:503}))):window.healthFetch(url,...args);void window.coachConnections.recheck()`);
+  await wait(`typeof window.releaseOldHealth==='function'`);await run(`void window.coachConnections.recheck()`);
+  await wait(`document.querySelector('.local-label').dataset.connection==='failed'`);
+  await run(`window.releaseOldHealth();void 0`);await new Promise(r=>setTimeout(r,80));
+  assert.equal(await run(`document.querySelector('.local-label').dataset.connection`),'failed');
+  assert.equal(await run(`getComputedStyle(document.querySelector('.dot')).backgroundColor`),'rgb(241, 138, 157)');
+  await run(`window.fetch=window.healthFetch;void window.coachConnections.recheck()`);await wait(`document.querySelector('.local-label').dataset.connection==='connected'`);
   assert.equal(errors.filter(x=>!x.includes('401')&&!x.includes('503')).length,0,errors.join('\n'));
   console.log('PASS Electron: model list, connection test, consent, encrypted save, key masking, draft/history preservation, cloud conversation/review, reload restore, error feedback');
  }catch(e){console.error(e.stack);process.exitCode=1;}

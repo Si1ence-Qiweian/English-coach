@@ -22,7 +22,9 @@ app.on('browser-window-created',(_event,win)=>{
    assert.equal(await run(`window.coachDesktop.openSource('file:///C:/Windows')`),false);
    assert.equal(await run(`window.coachDesktop.openSource('https://piperhub.org.evil.test/model/test/')`),false);
    assert.equal(await run(`getComputedStyle(document.querySelector('.toolbar')).webkitAppRegion`),'drag');
-   assert.equal(await run(`getComputedStyle(document.getElementById('live')).webkitAppRegion`),'no-drag');
+   assert.equal(await run(`getComputedStyle(document.querySelector('.app-menu-trigger')).webkitAppRegion`),'no-drag');
+   assert.ok(await run(`parseFloat(getComputedStyle(document.querySelector('.toolbar-title')).fontSize)>=21`));
+   assert.ok(await run(`Math.abs(document.querySelector('.toolbar-title').getBoundingClientRect().left+document.querySelector('.toolbar-title').getBoundingClientRect().width/2-innerWidth/2)<2`));
    await run(`document.querySelector('.app-menu-trigger').click()`);
    assert.equal(await run(`document.getElementById('desktop-menu').matches(':popover-open')`),true);
    fs.mkdirSync(path.join(root,'outputs/ui'),{recursive:true});

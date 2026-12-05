@@ -1,5 +1,6 @@
 """Local, single-user speaking practice server. Python 3.11+."""
 import argparse, base64, json, os, re, tempfile, threading, unicodedata, urllib.request, wave
+from html import escape
 from difflib import SequenceMatcher
 from functools import cached_property
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -143,6 +144,11 @@ def handle(eng, path, data):
         if not audio or len(audio) > 5_000_000:
             raise ValueError("请录制一段不超过 5 MB 的短录音。")
         return {"text":eng.transcribe(audio)}
+    if path == "/api/speak":
+        text = clipped(data.get("text", ""), 1200)
+        if not text:
+            raise ValueError("没有可朗读的内容。")
+        return {"audio": eng.speak(text)}
     if hasattr(eng, "for_request"):
         eng = eng.for_request()
     history = data.get("history", [])
@@ -198,6 +204,36 @@ def handle(eng, path, data):
 
 def make_server(eng, port, chats=None):
     page = Path(__file__).with_name("index.html").read_bytes()
+    try:
+        package = Path(__file__).resolve().parents[1] / 'package.json'
+        version = escape(str(json.loads(package.read_text(encoding='utf-8')).get('version', '')), quote=True)
+    except (OSError, ValueError):
+        version = ''
+    language_file = chats.path.parent / 'ui-language.txt' if chats else None
+
+    def language():
+        try:
+            return 'en' if language_file and language_file.read_text(encoding='utf-8').strip() == 'en' else 'zh-CN'
+        except (OSError, UnicodeError):
+            return 'zh-CN'
+
+    def save_language(value):
+        if value not in ('zh-CN', 'en'):
+            raise ValueError('请选择支持的界面语言。')
+        if language_file is None:
+            raise RuntimeError('本机设置存储未初始化。')
+        temp = None
+        try:
+            with tempfile.NamedTemporaryFile('w', encoding='utf-8', dir=language_file.parent, delete=False) as file:
+                temp = file.name
+                file.write(value)
+            os.replace(temp, language_file)
+        except OSError:
+            raise RuntimeError('无法保存界面语言，请检查本机目录权限。') from None
+        finally:
+            if temp and os.path.exists(temp):
+                os.unlink(temp)
+        return {'language':value}
     class Handler(BaseHTTPRequestHandler):
         def send(self, code, value, mime="application/json"):
             body = value if isinstance(value, bytes) else json.dumps(value, ensure_ascii=False).encode()
@@ -214,10 +250,11 @@ def make_server(eng, port, chats=None):
                 pass
         def do_GET(self):
             if self.path == "/":
-                self.send(200, page, "text/html")
+                element = f'<html lang="{language()}" data-app-version="{version}">'.encode()
+                self.send(200, page.replace(b'<html lang="zh-CN">', element, 1), "text/html")
             elif self.path == '/voca.png':
                 self.send(200,(Path(__file__).resolve().parents[1]/'assets/voca.png').read_bytes(),'image/png')
-            elif self.path in {"/ui.css", "/ui.js", "/connection-ui.js", "/chat-ui.js", "/voice-ui.js", "/market-ui.js"}:
+            elif self.path in {"/ui.css", "/ui.js", "/locale.js", "/connection-ui.js", "/chat-ui.js", "/voice-ui.js", "/market-ui.js"}:
                 name = self.path[1:]
                 mime = "text/css" if name.endswith(".css") else "text/javascript"
                 self.send(200, Path(__file__).with_name(name).read_bytes(), mime)
@@ -228,11 +265,12 @@ def make_server(eng, port, chats=None):
                 or self.headers.get("Origin") not in {None, "http://127.0.0.1:"+str(self.server.server_port)}
                 or self.headers.get_content_type() != "application/json"):
                 self.send(403,{"error":"请从本机网页操作。"}); return
-            if self.path not in {"/api/transcribe","/api/turn","/api/review",
-                                 "/api/voices/list","/api/voices/preview","/api/voices/select",
+            if self.path not in {"/api/transcribe","/api/turn","/api/review","/api/speak",
+                                 "/api/voices/list","/api/voices/preview","/api/voices/select","/api/voices/speech",
                                  "/api/voices/market-catalog","/api/voices/market-download","/api/voices/market-status",
                                  "/api/voices/market-sample","/api/voices/market-cancel","/api/voices/market-delete",
-                                 "/api/connection/get","/api/connection/save","/api/connection/test","/api/connection/models",
+                                 "/api/connection/get","/api/connection/save","/api/connection/test","/api/connection/models","/api/connection/health",
+                                 "/api/participants/get","/api/participants/save","/api/preferences/language",
                                  *{"/api/chats/"+action for action in ("get","list","new","save","activate","archive","restore","delete","clear","export")}}:
                 self.send(404,{"error":"Not found"}); return
             try:
@@ -242,10 +280,16 @@ def make_server(eng, port, chats=None):
                 data = json.loads(self.rfile.read(n))
                 if not isinstance(data, dict):
                     raise ValueError('请求应为对象。')
-                if self.path.startswith('/api/voices/'):
+                if self.path == '/api/preferences/language':
+                    self.send(200, save_language(data.get('language')))
+                elif self.path.startswith('/api/voices/'):
                     if eng.voices is None:
                         raise RuntimeError('音色管理未初始化。')
                     self.send(200, eng.voices.handle(self.path.rsplit('/',1)[1],data))
+                elif self.path.startswith('/api/participants/'):
+                    if chats is None:
+                        raise RuntimeError('本机设置存储未初始化。')
+                    self.send(200, chats.participants(self.path.rsplit('/', 1)[1], data))
                 elif self.path.startswith('/api/chats/'):
                     if chats is None:
                         raise RuntimeError('聊天存储未初始化。')
@@ -257,7 +301,7 @@ def make_server(eng, port, chats=None):
                 else:
                     self.send(200, handle(eng, self.path, data))
             except (ValueError, KeyError, TypeError) as exc:
-                message = str(exc) if self.path.startswith(("/api/connection/", "/api/chats/", "/api/voices/")) and isinstance(exc, ValueError) else "输入或模型返回格式不正确，请重试。"
+                message = str(exc) if self.path.startswith(("/api/connection/", "/api/chats/", "/api/voices/", "/api/participants/")) and isinstance(exc, ValueError) else "输入或模型返回格式不正确，请重试。"
                 self.send(400,{"error":message})
             except RuntimeError as exc:
                 self.send(503,{"error":str(exc)})

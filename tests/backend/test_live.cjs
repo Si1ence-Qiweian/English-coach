@@ -46,12 +46,14 @@ const tick=()=>new Promise(resolve=>setImmediate(resolve));
     if(!elements.has(id)){const x=element();if(id==='scene')x.value='lab';elements.set(id,x);}
     return elements.get(id);
   }
-  const loc={Blob,AbortController,URL,document:{getElementById:el,createElement:element},
+  class Recorder{start(){this.state='recording';}stop(){this.state='inactive';this.ondataavailable?.({data:new Blob(['test audio'])});this.onstop?.();}}
+  const loc={Blob,AbortController,URL,setTimeout,clearTimeout,document:{getElementById:el,createElement:element,body:element()},
     navigator:{mediaDevices:{getUserMedia:()=>micLater?micLater:Promise.resolve({getTracks:()=>[track]})}},
     window:{addEventListener(){},matchMedia(){return {matches:false,addEventListener(){}};}},
     AudioContext:class{constructor(){this.audioWorklet={addModule:async()=>{}};this.sampleRate=48000;this.destination={};}
       async resume(){} async close(){this.closed=true;} createMediaStreamSource(){return {connect:n=>n};} createGain(){return {gain:{},connect:n=>n};}},
     AudioWorkletNode:class{constructor(){node=this;this.port={};}connect(n){return n;}disconnect(){this.disconnected=true;}},
+    MediaRecorder:Recorder,
     FileReader:class{readAsDataURL(blob){blob.arrayBuffer().then(x=>{this.result='data:audio/wav;base64,'+Buffer.from(x).toString('base64');this.onload();},()=>this.onerror());}},
     fetch:(url,opt)=>{
       const data=JSON.parse(opt.body);calls.push({url,data,signal:opt.signal});
@@ -60,14 +62,14 @@ const tick=()=>new Promise(resolve=>setImmediate(resolve));
       if(networkTurns===2)return new Promise(resolve=>{late=resolve;});
       return Promise.resolve(answer({reply:'Coach answer '+networkTurns,audio:'AAA='}));
     }};
-  Object.assign(loc.window,{AudioContext:loc.AudioContext,AudioWorkletNode:loc.AudioWorkletNode});
+  Object.assign(loc.window,{AudioContext:loc.AudioContext,AudioWorkletNode:loc.AudioWorkletNode,MediaRecorder:Recorder});
   const local=vm.createContext(loc);
   vm.runInContext(wrap['live-core'],local);vm.runInContext(wrap['app-ui'],local);
   await el('live').onclick();
   assert.equal(el('live-label').textContent,'关闭实时语音');
-  assert.equal(el('voice-dialog').open,true);
-  assert.equal(el('orb').dataset.phase,'idle');
-  const transcript=()=>el('log').children.flatMap(msg=>msg.children.slice(-1)).map(p=>p.textContent).join(' ');
+  assert.equal(el('voice-stage').hidden,false);
+  assert.equal(el('orb').dataset.phase,'idle');assert.equal(el('conversation-panel').inert,true);assert.equal(el('live').hidden,true);
+  const transcript=()=>el('log').children.map(msg=>msg.children[1].textContent).join(' ');
   const feed=(count,rms)=>{for(let n=0;n<count;n++)node.port.onmessage({data:{buf:frame,rms}});};
   const finish=async()=>{feed(23,.001);await tick();await tick();};
   feed(8,.09);
@@ -87,18 +89,26 @@ const tick=()=>new Promise(resolve=>setImmediate(resolve));
   late(answer({reply:'stale result',audio:'AAAA'}));await tick();await tick();
   assert.doesNotMatch(transcript(),/stale result/);
   let cancelled=false;
-  el('voice-dialog').oncancel({preventDefault(){cancelled=true;}});
-  assert.ok(cancelled);assert.equal(el('voice-dialog').open,false);assert.ok(el('live').focused);
-  assert.ok(track.stopped);assert.equal(node.port.onmessage,null);
+  el('voice-stage').onkeydown({key:'Escape',preventDefault(){cancelled=true;},stopPropagation(){}});
+  assert.ok(cancelled);assert.equal(el('voice-stage').hidden,true);assert.equal(el('live').hidden,false);assert.ok(el('live').focused);
+  assert.ok(track.stopped);assert.equal(node.port.onmessage,null);assert.equal(el('conversation-panel').inert,false);
   assert.equal(el('rec').disabled,false);assert.equal(el('audio').playing,false);
   let unblock;micLater=new Promise(resolve=>{unblock=resolve;});
   track.stopped=false;
   const starting=el('live').onclick();await tick();
-  assert.equal(el('voice-dialog').open,true);
-  el('end-voice').onclick();unblock({getTracks:()=>[track]});await starting;
-  assert.equal(el('voice-dialog').open,false);
+  assert.equal(el('voice-stage').hidden,false);
+  el('voice-stage').onkeydown({key:'Escape',preventDefault(){},stopPropagation(){}});
+  unblock({getTracks:()=>[track]});await starting;
+  assert.equal(el('voice-stage').hidden,true);
   assert.ok(track.stopped,'late mic permission is released after dismissal');
   assert.equal(el('rec').disabled,false);
+  micLater=null;track.stopped=false;
+  await el('rec').onclick();assert.equal(el('rec').disabled,false);assert.equal(el('rec').getAttribute('aria-pressed'),'true');
+  el('rec').onclick();await tick();await tick();await tick();
+  assert.ok(track.stopped);assert.equal(el('rec').getAttribute('aria-pressed'),'false');assert.ok(el('draft').value.includes('sentence'));
+  el('voice-toggle').onclick();assert.equal(el('voice').checked,false);assert.equal(el('voice-toggle').getAttribute('aria-pressed'),'false');
+  el('voice-toggle').onclick();assert.equal(el('voice').checked,true);assert.equal(el('voice-toggle').getAttribute('aria-pressed'),'true');
   console.log('PASS voice dialog, phases, RMS, Escape and cancelled permission');
+  console.log('PASS one-button recording start/stop and coach playback toggle');
   console.log('PASS UI auto-submit, barge-in pauses audio, stale response discarded, mic stops; manual control restored');
 })().catch(e=>{console.error(e);process.exitCode=1;});

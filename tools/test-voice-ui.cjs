@@ -29,18 +29,15 @@ app.whenReady().then(async()=>{
   await run(`window.fetch=window.voiceOriginalFetch;document.querySelector('.back').click();document.getElementById('draft').value='Delay this reply';document.getElementById('draft').dispatchEvent(new Event('input'));document.getElementById('send').click();document.querySelector('.settings-launch').click();document.querySelector('[data-settings="voice"]').click()`);
   await change('voice-select','default');await wait(`!busy&&history.length===2&&!document.getElementById('voice-select').disabled`);
   assert.equal(await run(`document.getElementById('audio').getAttribute('src')`),null,'late old turn audio must not play');
-  await run(`document.getElementById('voice-dialog').showModal();liveOn=true;phaseTo('idle','Visual test; no microphone');`);
-  await wait(`!!document.getElementById('live-voice-select').nextElementSibling?.classList.contains('glass-select')`);
-  await click('#live-voice-select + .glass-select');
-  assert.equal(await run(`document.querySelector('#voice-dialog .glass-menu').matches(':popover-open')`),true);
-  assert.equal(await run(`document.querySelector('#voice-dialog .glass-menu').checkVisibility()`),true);
-  const point=await run(`(()=>{const r=Array.from(document.querySelectorAll('#voice-dialog .glass-option')).find(x=>x.textContent.toLowerCase().includes('norman')).getBoundingClientRect();return {x:Math.round(r.left+r.width/2),y:Math.round(r.top+r.height/2)};})()`);
-  win.webContents.sendInputEvent({type:'mouseDown',button:'left',clickCount:1,...point});win.webContents.sendInputEvent({type:'mouseUp',button:'left',clickCount:1,...point});
-  await wait(`!document.getElementById('live-voice-select').disabled&&document.getElementById('live-voice-select').value==='downloaded:en_US-norman-medium.onnx'`);assert.equal(await run('liveOn'),true);
-  await run(`liveOn=false;document.getElementById('voice-dialog').close();window.coachChats.flush()`);
+  await run(`document.querySelector('.back').click();setVoiceStage(true)`);
+  assert.equal(await run(`document.querySelector('#voice-stage select')`),null);
+  await run(`stopLive();document.querySelector('.settings-launch').click();document.querySelector('[data-settings="voice"]').click()`);
+  await change('voice-select','downloaded:en_US-norman-medium.onnx');
+  await wait(`!document.getElementById('voice-select').disabled&&document.getElementById('voice-select').value==='downloaded:en_US-norman-medium.onnx'`);
+  await run('window.coachChats.flush()');
   await win.reload();await wait(`window.coachChats&&!window.coachChats.locked`);await run(`document.querySelector('.settings-launch').click();document.querySelector('[data-settings="voice"]').click()`);
   await wait(`document.getElementById('voice-select').value==='downloaded:en_US-norman-medium.onnx'`);
-  console.log('PASS real Piper + Electron: preview, live switching, stop current audio, failed-load rollback, cancelled preview, stale turn audio suppressed, live mode retained, selection restored');
+  console.log('PASS real Piper + Electron: preview, settings switching, stop current audio, failed-load rollback, cancelled preview, stale turn audio suppressed, selection restored');
  }catch(e){console.error(e.stack);process.exitCode=1;}
  finally{win?.destroy();child.stdin.end();await new Promise(resolve=>{child.once('exit',resolve);setTimeout(()=>{child.kill();resolve();},3000);});app.exit(process.exitCode||0);}
 }).catch(e=>{console.error(e);app.exit(1);});

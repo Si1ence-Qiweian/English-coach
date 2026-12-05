@@ -38,7 +38,7 @@ def protect(data, decrypt=False):
         kernel.LocalFree(target.data)
 
 
-def validate(data):
+def validate(data, *, require_model=True):
     if not isinstance(data, dict):
         raise ValueError('连接配置应为对象。')
     provider = data.get('provider')
@@ -60,9 +60,9 @@ def validate(data):
         raise ValueError('服务端口无效。') from None
     if provider == 'cloud' and parsed.scheme != 'https' and parsed.hostname not in {'127.0.0.1', 'localhost', '::1'}:
         raise ValueError('云端 API 必须使用 HTTPS；本机调试地址除外。')
-    if not model or len(model)>128 or any(ord(c)<32 for c in model):
+    if require_model and (not model or len(model)>128 or any(ord(c)<32 for c in model)):
         raise ValueError('请填写有效模型名称（最多 128 字符）。')
-    if provider == 'ollama' and re_cloud(model):
+    if require_model and provider == 'ollama' and re_cloud(model):
         raise ValueError('Ollama 选项只支持本地模型，请选择不带 cloud 的模型。')
     mode = data.get('response_mode', 'json_object')
     if mode not in {'json_object', 'json_schema'}:
@@ -111,12 +111,12 @@ class Client:
     def __init__(self, config, key=''):
         self.config, self.key = dict(config), key
 
-    def chat(self, messages, fmt, temperature=.3):
+    def chat(self, messages, fmt, temperature=.3, *, timeout=120, max_tokens=None):
         c = self.config
         if c['provider']=='ollama':
             result = request_json(c['base_url']+'/api/chat', {
                 'model':c['model'], 'messages':messages, 'stream':False, 'think':False,
-                'format':fmt, 'options':{'temperature':temperature, 'num_predict':450}})
+                'format':fmt, 'options':{'temperature':temperature, 'num_predict':max_tokens or 450}},timeout=timeout)
             if not isinstance(result, dict) or not isinstance(result.get('message'), dict):
                 raise RuntimeError('Ollama 未返回有效回复。')
             content = result['message'].get('content')
@@ -125,9 +125,11 @@ class Client:
             messages[0]['content'] += '\nReturn only a JSON object matching this schema: '+json.dumps(fmt)
             response_format = {'type':'json_object'} if c['response_mode']=='json_object' else {
                 'type':'json_schema', 'json_schema':{'name':'coach_response', 'strict':True, 'schema':fmt}}
-            result = request_json(c['base_url']+'/chat/completions', {
+            payload = {
                 'model':c['model'], 'messages':messages, 'stream':False,
-                'temperature':temperature, 'response_format':response_format}, self.key)
+                'temperature':temperature, 'response_format':response_format}
+            if max_tokens is not None:payload['max_tokens']=max_tokens
+            result = request_json(c['base_url']+'/chat/completions',payload,self.key,timeout=timeout)
             try:
                 content = result['choices'][0]['message']['content']
             except (KeyError, IndexError, TypeError):
@@ -185,8 +187,8 @@ class Connections:
         state['warning'] = self.warning
         return state
 
-    def candidate(self, data):
-        c = validate(data)
+    def candidate(self, data, *, require_model=True):
+        c = validate(data, require_model=require_model)
         key = data.get('api_key', '')
         if not isinstance(key, str) or len(key)>8192 or any(ord(ch)<32 for ch in key):
             raise ValueError('API Key 格式无效。')
@@ -237,14 +239,35 @@ class Connections:
             return self.public()
         if path=='/api/connection/save':
             return self.save(data)
-        client = self.candidate(data)
+        if path=='/api/connection/health':
+            client=self.snapshot()
+            reply=client.chat([{'role':'system','content':'Connection test. Return JSON with reply set to Hello.'},
+                               {'role':'user','content':'Say hello.'}],
+                              {'type':'object','properties':{'reply':{'type':'string'}},'required':['reply'],'additionalProperties':False},timeout=20,max_tokens=64)
+            if not isinstance(reply.get('reply'),str) or not reply['reply'].strip():
+                raise RuntimeError('连接已建立，但模型回复格式不兼容。')
+            return dict(ok=True,provider=client.config['provider'],model=client.config['model'],message='已连接，模型可正常回复。')
         if path=='/api/connection/models':
-            if client.config['provider']!='ollama':
-                raise ValueError('模型列表仅用于 Ollama。')
-            result = request_json(client.config['base_url']+'/api/tags', timeout=15)
-            models = [x['name'] for x in result.get('models', []) if isinstance(x, dict) and isinstance(x.get('name'),str) and not re_cloud(x['name'])]
-            return {'models':models}
+            client = self.candidate(data, require_model=False)
+            base = client.config['base_url']
+            cloud = client.config['provider']=='cloud'
+            route = '/models' if cloud else '/api/tags'
+            if base == 'https://api.siliconflow.cn/v1' and cloud:
+                route += '?sub_type=chat'
+            result = request_json(base+route, key=client.key, timeout=15)
+            entries = result.get('data' if cloud else 'models') if isinstance(result, dict) else None
+            if not isinstance(entries, list):
+                raise RuntimeError('服务未返回有效的模型列表，可以手动填写模型 ID。')
+            models = set()
+            field = 'id' if cloud else 'name'
+            for entry in entries:
+                name = entry.get(field) if isinstance(entry, dict) else None
+                if (isinstance(name, str) and 0 < len(name) <= 128 and name == name.strip()
+                        and not any(ord(c)<32 for c in name) and (cloud or not re_cloud(name))):
+                    models.add(name)
+            return {'models':sorted(models)}
         if path=='/api/connection/test':
+            client = self.candidate(data)
             reply = client.chat([{'role':'system','content':'Connection test. Return a JSON object with reply set to Hello.'},
                                  {'role':'user','content':'Say hello.'}],
                                 {'type':'object','properties':{'reply':{'type':'string'}},'required':['reply'],'additionalProperties':False})

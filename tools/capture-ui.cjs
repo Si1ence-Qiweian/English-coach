@@ -7,6 +7,7 @@ app.whenReady().then(async()=>{
  let preview={id:'preview',history:[],scenario:'',draft:'',notes:'',view:'conversation',revision:0,archived:false};
  const server=http.createServer((req,res)=>{
   if(req.url==='/voca.png'){res.setHeader('Content-Type','image/png');res.end(fs.readFileSync(path.join(root,'assets/voca.png')));return;}
+  if(req.url==='/api/participants/get'){res.setHeader('Content-Type','application/json');res.end('{}');return;}
   if(req.url.startsWith('/api/chats/')){
    let body='';req.on('data',x=>body+=x);req.on('end',()=>{const input=JSON.parse(body||'{}');
     if(req.url.endsWith('/save'))preview={...preview,...input,revision:preview.revision+1};
@@ -18,7 +19,8 @@ app.whenReady().then(async()=>{
   if(req.url==='/api/connection/get'){
    res.setHeader('Content-Type','application/json');res.end(JSON.stringify({provider:'ollama',profiles:{ollama:{base_url:'http://127.0.0.1:11434',model:'qwen3:8b'},cloud:{base_url:'',model:'',response_mode:'json_object'}}}));return;
   }
-  const name={'/':'index.html','/ui.css':'ui.css','/ui.js':'ui.js','/connection-ui.js':'connection-ui.js','/chat-ui.js':'chat-ui.js','/voice-ui.js':'voice-ui.js','/market-ui.js':'market-ui.js'}[req.url];
+  if(req.url==='/api/connection/health'){res.setHeader('Content-Type','application/json');res.end(JSON.stringify({ok:true,provider:'ollama',model:'qwen3:8b',message:'已连接，模型可正常回复。'}));return;}
+  const name={'/':'index.html','/ui.css':'ui.css','/ui.js':'ui.js','/locale.js':'locale.js','/connection-ui.js':'connection-ui.js','/chat-ui.js':'chat-ui.js','/voice-ui.js':'voice-ui.js','/market-ui.js':'market-ui.js'}[req.url];
   if(!name){res.writeHead(404);res.end();return;}
   res.setHeader('Content-Type',name.endsWith('.css')?'text/css':name.endsWith('.js')?'text/javascript':'text/html; charset=utf-8');res.end(fs.readFileSync(path.join(root,'backend',name)));
  });await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
@@ -60,8 +62,8 @@ app.whenReady().then(async()=>{
     await run(`document.getElementById('font-size').value='15';document.getElementById('font-size').dispatchEvent(new Event('change'));document.querySelector('[data-theme-choice="light"]').click()`);assert.equal(await run(`document.body.dataset.theme`),'light');await shot('08-settings-light');await run(`document.querySelector('[data-theme-choice="dark"]').click()`);
    }
   }
-  await run(`document.querySelector('.back').click();document.getElementById('conversation-view').click();document.getElementById('voice-dialog').showModal();document.getElementById('orb').dataset.phase='idle';document.getElementById('voice-title').textContent='轮到你了';document.getElementById('voice-description').textContent='直接开口即可。停顿会自动发送，开口可打断。'`);await shot('12-live-particles');
-  await run(`document.getElementById('voice-dialog').close();document.getElementById('draft').value='Draft retained';document.querySelector('.settings-launch').click();document.querySelector('.back').click()`);assert.equal(await run(`document.getElementById('draft').value`),'Draft retained');
+  await run(`document.querySelector('.back').click();document.getElementById('conversation-view').click();setVoiceStage(true);document.getElementById('orb').dataset.phase='idle';document.getElementById('voice-title').textContent='轮到你了';document.getElementById('voice-description').textContent='直接开口即可。停顿会自动发送，开口可打断。'`);await shot('12-live-particles');
+  await run(`setVoiceStage(false);document.getElementById('draft').value='Draft retained';document.querySelector('.settings-launch').click();document.querySelector('.back').click()`);assert.equal(await run(`document.getElementById('draft').value`),'Draft retained');
   win.setContentSize(540,820);await run(`document.querySelector('.settings-launch').click();document.querySelector('[data-settings="appearance"]').click()`);await shot('13-compact-settings');
   assert.equal(await run(`document.querySelector('.settings-content').scrollWidth>document.querySelector('.settings-content').clientWidth`),false,'settings must not overflow horizontally');
   const key=async(keyCode,modifiers=[])=>{win.webContents.sendInputEvent({type:'keyDown',keyCode,modifiers});if(keyCode==='Return')win.webContents.sendInputEvent({type:'char',keyCode:'\r',modifiers});win.webContents.sendInputEvent({type:'keyUp',keyCode,modifiers});await new Promise(r=>setTimeout(r,60));};
@@ -78,9 +80,9 @@ app.whenReady().then(async()=>{
   assert.equal(await run(`document.getElementById('desktop-menu').matches(':popover-open')`),false);
   assert.equal(await run(`document.querySelector('.settings-page').hidden`),false);await key('Escape');
   await run(`document.getElementById('notes-view').click()`);await key('Escape');assert.equal(await run(`document.getElementById('notes-panel').hidden`),true);
-  await run(`document.getElementById('voice-dialog').showModal();const select=document.createElement('select');select.id='escape-test-select';select.innerHTML='<option>A</option><option>B</option>';document.querySelector('.voice-footer').append(select);`);
+  await run(`setVoiceStage(true);const select=document.createElement('select');select.id='escape-test-select';select.innerHTML='<option>A</option><option>B</option>';document.querySelector('.voice-footer').append(select);`);
   await new Promise(r=>setTimeout(r,30));await run(`document.getElementById('escape-test-select').nextElementSibling.click()`);await key('Escape');
-  assert.equal(await run(`document.getElementById('voice-dialog').open`),true);await key('Escape');assert.equal(await run(`document.getElementById('voice-dialog').open`),false);
+  assert.equal(await run(`!document.getElementById('voice-stage').hidden`),true);await key('Escape');assert.equal(await run(`!document.getElementById('voice-stage').hidden`),false);
   // Real browser keyboard events verify native newline insertion and actual send behavior.
   await run(`window.keyboardTurns=0;window.keyboardFetch=window.fetch;window.fetch=(url,...args)=>String(url).endsWith('/api/turn')?(window.keyboardTurns++,Promise.resolve(new Response(JSON.stringify({reply:'Keyboard reply',audio:null}),{status:200,headers:{'Content-Type':'application/json'}}))):window.keyboardFetch(url,...args);document.getElementById('voice').checked=false;document.getElementById('draft').value='Line one';document.getElementById('draft').dispatchEvent(new Event('input'));document.getElementById('draft').focus()`);
   await key('Return',['shift']);await win.webContents.insertText('Line two');

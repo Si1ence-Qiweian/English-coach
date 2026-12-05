@@ -57,6 +57,20 @@ class VoiceTests(unittest.TestCase):
                 self.manager.handle('select',{'id':self.other_id})
         self.assertEqual(self.manager.speak('Hi'),before)
 
+    def test_speech_settings_survive_voice_switch_and_reload(self):
+        speech={'speed_percent':85,'pause_ms':240}
+        self.assertEqual(self.manager.handle('speech',speech)['speech'],speech)
+        with patch.object(Voices,'write_adjusted',side_effect=lambda model,text,out,settings:model.synthesize_wav(text,out)) as adjusted:
+            self.manager.handle('select',{'id':self.other_id})
+            restored=Voices(self.default,self.root/'data',loader=self.manager.loader)
+            self.assertEqual(restored.selected,self.other_id)
+            self.assertEqual(restored.state()['speech'],speech)
+            restored.speak('Hello.')
+            self.assertEqual(adjusted.call_count,2)
+        with self.assertRaises(ValueError):
+            self.manager.handle('speech',{'speed_percent':True,'pause_ms':5000})
+        self.assertEqual(self.manager.state()['speech'],speech)
+
     def test_catalog_rejects_arbitrary_paths_and_missing_config(self):
         Path(str(self.other)+'.json').unlink()
         self.assertEqual(len(self.manager.state()['voices']),1)

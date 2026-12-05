@@ -25,6 +25,10 @@ class ConnectionTests(unittest.TestCase):
         outer = self
         class Service(BaseHTTPRequestHandler):
             def do_GET(self):
+                if self.path.endswith('/models'):
+                    outer.requests.append((self.path, None, self.headers.get('Authorization')))
+                    self.respond({'data':[{'id':'demo/chat'},{'id':'demo/chat'},{'id':None}]})
+                    return
                 self.respond({'models':[{'name':'local:4b'},{'name':'remote:cloud'}]})
             def do_POST(self):
                 data = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
@@ -60,6 +64,21 @@ class ConnectionTests(unittest.TestCase):
         self.assertEqual(self.requests[0][0],'/api/chat')
         self.assertIsInstance(self.requests[0][1]['format'],dict)
 
+    def test_startup_health_checks_saved_profile_and_sends_no_chat_context(self):
+        self.manager.save(self.config('cloud',api_key='saved-dummy-key'))
+        result=self.manager.handle('/api/connection/health',{'provider':'ollama','base_url':'http://invalid','history':['private-chat']})
+        self.assertTrue(result['ok']);self.assertEqual(result['provider'],'cloud')
+        route,body,key=self.requests[-1]
+        self.assertEqual(route,'/v1/chat/completions');self.assertEqual(key,'Bearer saved-dummy-key')
+        self.assertEqual(body['max_tokens'],64);self.assertEqual(len(body['messages']),2)
+        self.assertNotIn('private-chat',json.dumps(body));self.assertNotIn('saved-dummy-key',json.dumps(result))
+
+    def test_health_failure_is_reported_without_saving_or_echoing_remote_body(self):
+        self.manager.save(self.config('cloud',api_key='saved-dummy-key'))
+        before=self.manager.path.read_bytes();self.status=401;self.raw=b'private-provider-response'
+        with self.assertRaisesRegex(RuntimeError,'API Key') as error:self.manager.handle('/api/connection/health',{})
+        self.assertNotIn('private-provider-response',str(error.exception));self.assertEqual(self.manager.path.read_bytes(),before)
+
     def test_cloud_modes_and_bearer(self):
         for mode in ['json_object','json_schema']:
             self.assertTrue(self.manager.handle('/api/connection/test',self.config('cloud',api_key='dummy-secret',response_mode=mode))['ok'])
@@ -69,6 +88,18 @@ class ConnectionTests(unittest.TestCase):
             self.assertEqual(body['response_format']['type'],mode)
             self.assertNotIn('think',body)
             self.assertNotIn('format',body)
+
+    def test_cloud_models_work_before_model_is_selected_and_keep_key_bound_to_url(self):
+        draft = {**self.config('cloud'), 'model':'', 'api_key':'discovery-key'}
+        self.assertEqual(self.manager.handle('/api/connection/models', draft), {'models':['demo/chat']})
+        self.assertEqual(self.requests[-1], ('/v1/models', None, 'Bearer discovery-key'))
+        self.assertFalse(self.manager.path.exists())
+        self.manager.save(self.config('cloud', api_key='saved-dummy-key'))
+        draft.pop('api_key')
+        self.manager.handle('/api/connection/models', draft)
+        self.assertEqual(self.requests[-1], ('/v1/models', None, 'Bearer saved-dummy-key'))
+        self.manager.handle('/api/connection/models', {**draft, 'base_url':self.url+'/other'})
+        self.assertEqual(self.requests[-1], ('/other/models', None, None))
 
     def test_switch_snapshot_preserves_old_request(self):
         self.manager.save(self.config())

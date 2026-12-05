@@ -5,8 +5,11 @@ Name "Voca"
 !define OUT "Voca-Setup.exe"
 !endif
 OutFile "${OUT}"
+!ifndef APP_VERSION
+!define APP_VERSION "1.0.0-rc.1"
+!endif
 InstallDir "$LOCALAPPDATA\Programs\XiaoqiSpeakingCoach"
-BrandingText "Voca 1.0.0-beta.2"
+BrandingText "Voca ${APP_VERSION}"
 SetCompressor zlib
 ShowInstDetails show
 ShowUninstDetails show
@@ -36,10 +39,10 @@ ShowUninstDetails show
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "SimpChinese"
 
-VIProductVersion "1.0.0.2"
+VIProductVersion "1.0.0.3"
 VIAddVersionKey /LANG=${LANG_SIMPCHINESE} "ProductName" "Voca"
 VIAddVersionKey /LANG=${LANG_SIMPCHINESE} "FileDescription" "Voca 安装程序"
-VIAddVersionKey /LANG=${LANG_SIMPCHINESE} "FileVersion" "1.0.0-beta.2"
+VIAddVersionKey /LANG=${LANG_SIMPCHINESE} "FileVersion" "${APP_VERSION}"
 VIAddVersionKey /LANG=${LANG_SIMPCHINESE} "LegalCopyright" "Voca contributors"
 
 !define UNINST_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\XiaoqiSpeakingCoach"
@@ -126,7 +129,7 @@ Section "Voca（必选）" Core
   SetOutPath "$INSTDIR"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   WriteRegStr HKCU "${UNINST_KEY}" "DisplayName" "Voca"
-  WriteRegStr HKCU "${UNINST_KEY}" "DisplayVersion" "1.0.0-beta.2"
+  WriteRegStr HKCU "${UNINST_KEY}" "DisplayVersion" "${APP_VERSION}"
   WriteRegStr HKCU "${UNINST_KEY}" "Publisher" "Voca contributors"
   WriteRegStr HKCU "${UNINST_KEY}" "InstallLocation" "$INSTDIR"
   WriteRegStr HKCU "${UNINST_KEY}" "DisplayIcon" "$INSTDIR\runtime\Voca.exe"

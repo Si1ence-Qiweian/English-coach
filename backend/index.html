@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Voca</title>
 <link rel="icon" href="voca.png" type="image/png">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'self'; img-src 'self'; script-src 'self' 'unsafe-inline' blob:; style-src 'self' 'unsafe-inline'; media-src data: blob:; worker-src blob:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'self'; img-src 'self' data:; script-src 'self' 'unsafe-inline' blob:; style-src 'self' 'unsafe-inline'; media-src data: blob:; worker-src blob:; base-uri 'none'; form-action 'none'">
 <style>
 :root{color-scheme:dark;--base:#1c1c1e;--mid:#2c2c2e;--light:#3a3a3c;--blue:#0a84ff;--line:rgba(255,255,255,.10);--ink:rgba(255,255,255,.92);--muted:rgba(255,255,255,.66);--faint:rgba(255,255,255,.55);--sans:-apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei UI",system-ui,sans-serif;--serif:Georgia,"Times New Roman","Songti SC","SimSun",serif}
 *{box-sizing:border-box}
@@ -59,9 +59,9 @@ button.primary{background:#0967bd;color:#fff}button.primary:hover:not(:disabled)
 </defs></svg>
 <div class="shell" id="shell">
 <header class="toolbar">
-  <div class="brand"><button id="sidebar-toggle" aria-controls="sidebar" aria-expanded="true" aria-label="切换侧边栏"><svg class="icon" aria-hidden="true"><use href="#i-sidebar"/></svg></button><span class="brand-mark"><img class="brand-icon" src="voca.png" alt=""></span><span class="local-label"><span class="dot"></span>本机模式</span></div>
+  <div class="brand"><button id="sidebar-toggle" aria-controls="sidebar" aria-expanded="true" aria-label="切换侧边栏"><svg class="icon" aria-hidden="true"><use href="#i-sidebar"/></svg></button><span class="brand-mark"><img class="brand-icon" src="voca.png" alt=""></span><span class="local-label" data-connection="checking" role="status" title="正在检查模型连接…"><span class="dot" aria-hidden="true"></span>检查连接…</span></div>
   <h1 class="toolbar-title">Voca</h1>
-  <div class="toolbar-end"><button id="live" class="action" type="button" aria-haspopup="dialog"><svg class="icon" aria-hidden="true"><use href="#i-wave"/></svg><span class="tool-label" id="live-label">开启实时语音</span></button></div>
+  <div class="toolbar-end"></div>
 </header>
 <aside id="sidebar" class="sidebar" aria-label="练习工作区">
   <button id="new-session" class="new action" type="button">新练习 <svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></button>
@@ -73,26 +73,29 @@ button.primary{background:#0967bd;color:#fff}button.primary:hover:not(:disabled)
   <p class="privacy">录音和练习记录不会上传，也不会长期保存。</p>
 </aside>
 <main class="work" aria-label="当前练习">
-  <div class="context"><div class="crumb">工作区 <span aria-hidden="true">/</span> <strong id="scene-title">自定义练习</strong></div><div class="segment" role="group" aria-label="工作区视图"><button id="conversation-view" type="button" aria-pressed="true" aria-controls="conversation-panel">对话</button><button id="notes-view" type="button" aria-pressed="false" aria-controls="notes-panel">复盘</button></div></div>
+  <div class="context" id="context-bar"><div class="crumb">工作区 <span aria-hidden="true">/</span> <strong id="scene-title">自定义练习</strong></div><div class="segment" role="group" aria-label="工作区视图"><button id="conversation-view" type="button" aria-pressed="true" aria-controls="conversation-panel">对话</button><button id="notes-view" type="button" aria-pressed="false" aria-controls="notes-panel">复盘</button></div></div>
+  <div class="conversation-viewport" id="conversation-viewport">
   <section class="scroll" id="conversation-panel" aria-label="练习对话">
     <div id="intro" class="content intro"><div class="intro-brand"><img class="brand-icon" src="voca.png" alt=""></div><div class="eyebrow">VOCA / SPEAKING STUDIO</div><h2>今天想聊什么？</h2><p>可以直接输入一句英文，或让教练先开场。聊完再复盘，不必停下来纠正每个小错误。</p><button class="primary action" id="start" type="button">让教练开场</button></div>
     <div class="content" id="log" role="log" aria-label="对话消息" aria-live="polite" hidden></div>
   </section>
   <section class="scroll" id="notes-panel" aria-label="练习复盘" hidden><div class="content"><h2 class="note-title">练习复盘</h2><p id="notes-empty" class="note-blank">先聊几轮，再点「生成复盘」。这里会整理你的表达建议和一道重说练习。</p><div id="notes" class="notes" aria-live="polite"></div><button class="primary" id="review" type="button">生成复盘</button></div></section>
+<section class="live-stage" id="voice-stage" hidden tabindex="-1" role="region" aria-labelledby="voice-title" aria-describedby="voice-description voice-exit-hint">
+  <div class="voice-top"><span class="live-kicker">LIVE CONVERSATION</span></div>
+  <div class="voice-body"><div class="orb" id="orb" data-phase="ready" aria-hidden="true"><svg class="icon"><use href="#i-wave"/></svg></div><h2 class="orb-title" id="voice-title">准备麦克风</h2><p id="voice-description" class="orb-description" role="status">等待麦克风权限…</p><div class="voice-audio"><button id="live-replay" class="message-play" type="button" aria-label="播放当前教练朗读" title="播放当前教练朗读" hidden></button></div></div>
+  <div class="voice-footer"><small id="voice-exit-hint">按 Esc 退出</small></div>
+</section>
+  </div>
   <div class="composer-zone">
     <div class="composer"><label class="sr-only" for="draft">英文原句</label><textarea id="draft" rows="2" placeholder="输入你的英文，或先录音转写…"></textarea>
-      <div class="composer-foot"><button id="rec" class="small-action action" type="button"><svg class="icon" aria-hidden="true"><use href="#i-mic"/></svg>录音</button><button id="stop" class="small-action" type="button" disabled>停止并转写</button><span class="spacer"></span><button id="send" class="action primary" type="button">发送 <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></button></div>
+      <div class="composer-foot"><div class="voice-controls" role="group" aria-label="语音控制"><button id="rec" class="action voice-toggle" type="button" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-mic"/></svg><span id="rec-label">录音</span></button><button id="live" class="action voice-toggle" type="button" aria-controls="voice-stage" aria-expanded="false" aria-pressed="false" aria-label="开启实时语音"><svg class="icon" aria-hidden="true"><use href="#i-wave"/></svg><span id="live-label">实时语音</span></button><button id="voice-toggle" class="action voice-toggle" type="button" aria-pressed="true" aria-controls="audio"><svg class="icon" aria-hidden="true"><use href="#i-wave"/></svg>播放教练朗读</button><input id="voice" type="checkbox" checked hidden aria-hidden="true"><button id="stop" type="button" hidden disabled>停止并转写</button></div><span class="spacer"></span><button id="send" class="action primary" type="button">发送 <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></button></div>
     </div>
-    <div id="audio-home"><audio id="audio" class="playing" controls hidden aria-label="教练朗读"></audio></div>
-    <div class="footerline"><p id="status" class="status" role="status"></p><label class="voice-opt"><input id="voice" type="checkbox" checked> 播放教练朗读</label></div>
+    <audio id="audio" hidden></audio>
+    <div class="footerline"><p id="status" class="status" role="status"></p></div>
   </div>
 </main>
 </div>
-<dialog class="voice-dialog" id="voice-dialog" aria-labelledby="voice-title" aria-describedby="voice-description">
-  <div class="voice-top"><span></span> 实时语音 <button id="close-voice" type="button" aria-label="关闭实时语音" autofocus>×</button></div>
-  <div class="voice-body"><div class="orb" id="orb" data-phase="ready" aria-hidden="true"><svg class="icon"><use href="#i-wave"/></svg></div><h2 class="orb-title" id="voice-title">准备麦克风</h2><p id="voice-description" class="orb-description" role="status">等待麦克风权限…</p><div id="voice-audio" class="voice-audio"></div></div>
-  <div class="voice-footer"><button id="end-voice" class="end action" type="button">结束语音</button><small>停顿会自动发送，开口可打断朗读。建议戴耳机。</small></div>
-</dialog>
+
 <script id="live-core">
 class SpeechSegments {
   constructor(rate, {onStart,onEnd}) {
@@ -143,9 +146,11 @@ class TurnGate {
 }
 
 </script>
+<script src="locale.js"></script>
 <script id="app-ui">
 const $=id=>document.getElementById(id);
 let speechEpoch=0;
+let audioOwner=null, replayRequest=null;
 let history=[], busy=false, recording=null, liveOn=false, liveStarting=false, generation=0;
 
 const rows=Array.from($('scene-rows').querySelectorAll('button'));
@@ -170,12 +175,17 @@ $('conversation-view').onclick=()=>view();
 $('notes-view').onclick=()=>view(true);
 function controls(){
   const storageLocked=!!window.coachChats?.locked;
-  for(const id of ['start','rec','send','scene','draft','new-session']) $(id).disabled=storageLocked||busy||!!recording||liveOn||liveStarting;
+  for(const id of ['start','send','scene','draft','new-session']) $(id).disabled=storageLocked||busy||!!recording||liveOn||liveStarting;
   $('review').disabled=storageLocked||busy||!!recording||liveOn||liveStarting||!history.some(i=>i.role==='learner');
   for(const row of rows)row.disabled=$('scene').disabled;
   $('send').disabled||=!$('draft').value.trim();
   $('stop').disabled=busy||!recording||liveOn;
-  $('live').disabled=storageLocked||busy||!!recording||liveStarting;
+  $('rec').disabled=storageLocked||busy||liveOn||liveStarting;
+  $('rec').setAttribute('aria-pressed',String(!!recording));$('rec-label').textContent=recording?'结束录音':'录音';
+  $('live').setAttribute('aria-pressed',String(liveOn||liveStarting));
+  $('live').setAttribute('aria-expanded',String(liveOn||liveStarting));
+  $('voice-toggle').setAttribute('aria-pressed',String($('voice').checked));
+  $('live').disabled=storageLocked||busy||!!recording;
   $('live').setAttribute('aria-label',liveOn?'关闭实时语音':'开启实时语音');
   window.coachChats?.changed();
 }
@@ -186,10 +196,23 @@ function log(role,text){
   const who=document.createElement('div');who.className='who';
   const avatar=document.createElement('span');avatar.className='avatar';avatar.setAttribute('aria-hidden','true');avatar.textContent=role==='learner'?'Y':'C';
   const label=document.createElement('span');label.textContent=role==='learner'?'You':'Coach';
+  window.coachParticipants?.paint(role,avatar,label);
   const body=document.createElement('p');body.textContent=text;
-  who.append(avatar,label);message.append(who,body);$('log').append(message);
+  body.setAttribute('data-content','');
+  who.append(avatar,label);message.append(who,body);
+  let playButton=null;
+  if(role==='coach'){
+    playButton=document.createElement('button');
+    playButton.type='button';playButton.className='message-play';
+    playButton.setAttribute('aria-label','播放此条教练朗读');
+    playButton.title='播放此条教练朗读';
+    playButton.onclick=()=>replayMessage(playButton,text);
+    message.append(playButton);
+  }
+  $('log').append(message);
   const panel=$('conversation-panel');panel.scrollTop=panel.scrollHeight;
   window.coachChats?.changed();
+  return playButton;
 }
 function reset(){
   history=[];for(const id of ['log','notes','status']) $(id).textContent='';
@@ -208,17 +231,55 @@ async function turn(text){
   view();
   const audioTicket=speechEpoch;
   const r=await post('turn',{scenario:$('scene').value,history:history.slice(-16),text,voice:$('voice').checked});
-  if(text)log('learner',text);log('coach',r.reply);$('draft').value='';$('status').textContent=r.warning||'';if(audioTicket===speechEpoch)showAudio(r.audio);
+  if(text)log('learner',text);
+  const playButton=log('coach',r.reply);
+  $('draft').value='';$('status').textContent=r.warning||'';
+  if(audioTicket===speechEpoch)showAudio(r.audio,()=>audioTicket===speechEpoch,()=>{},playButton);
 }
-function showAudio(src,valid=()=>true,onBlocked=()=>{}){
+async function replayMessage(button,text){
+  if(liveOn||liveStarting)return;
+  const audio=$('audio');
+  if(audioOwner===button&&audio.getAttribute('src')){
+    audio.currentTime=0;
+    playCoachAudio();
+    return;
+  }
+  showAudio(null);
+  const request=new AbortController();
+  replayRequest=request;
+  button.disabled=true;
+  button.setAttribute('aria-busy','true');
+  try{
+    const {audio:src}=await post('speak',{text},request.signal);
+    if(replayRequest!==request)return;
+    replayRequest=null;
+    if(!src)throw Error('没有生成朗读音频。');
+    $('status').textContent='';
+    showAudio(src,()=>audioOwner===button,()=>{},button);
+  }catch(e){
+    if(!request.signal.aborted)$('status').textContent=e.message;
+  }finally{
+    if(replayRequest===request)replayRequest=null;
+    button.disabled=false;
+    button.removeAttribute('aria-busy');
+  }
+}
+function showAudio(src,valid=()=>true,onBlocked=()=>{},owner=null){
+  replayRequest?.abort();
+  replayRequest=null;
   window.coachMarket?.audioChanged();
   window.coachVoices?.audioChanged();
-  const a=$('audio');a.pause();a.removeAttribute('src');a.hidden=!src;
+  const a=$('audio');a.pause();a.removeAttribute('src');
+  audioOwner=src?owner:null;
+  $('live-replay').hidden=!src||!liveOn;
   if(!src){a.load();return;}
   a.src='data:audio/wav;base64,'+src;
-  a.play().catch(e=>{
+  playCoachAudio(valid,onBlocked);
+}
+function playCoachAudio(valid=()=>true,onBlocked=()=>{}){
+  $('audio').play().catch(e=>{
     if(valid()&&e.name!=='AbortError'){
-      $('status').textContent='没能自动播放，可点播放器的播放键。';onBlocked();
+      $('status').textContent='没能播放朗读，请重试。';onBlocked();
     }
   });
 }
@@ -226,7 +287,12 @@ $('start').onclick=()=>run('正在准备开场…',()=>turn(''));
 $('new-session').onclick=()=>{
   reset();$('scene').value='';$('scene-title').textContent='自定义练习';if(narrow.matches)sidebar(false);$('draft').focus();
 };
-$('scene').oninput=()=>{$('scene-title').textContent=$('scene').value.trim()||'自定义练习';window.coachChats?.changed();};
+function updateSceneTitle(){
+  const title=$('scene-title'),scene=$('scene').value.trim();
+  title.toggleAttribute('data-content',!!scene);
+  title.textContent=scene||'自定义练习';
+}
+$('scene').oninput=()=>{updateSceneTitle();window.coachChats?.changed();};
 $('draft').oninput=controls;
 $('draft').onkeydown=e=>{
   if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&e.keyCode!==229){e.preventDefault();if(!e.repeat&&!$('send').disabled)$('send').click();}
@@ -238,7 +304,7 @@ $('review').onclick=()=>run('正在复盘…',async()=>{
   $('notes').textContent=r.feedback.map(x=>x.observed+' → '+x.rewrite+'\n'+x.why_zh).join('\n\n')+'\n\n重说练习：'+r.retry;
   $('status').textContent='';
 });
-$('rec').onclick=()=>run('等待麦克风权限…',async()=>{
+$('rec').onclick=()=>{if(recording?.state==='recording'){recording.stop();return;}return run('等待麦克风权限…',async()=>{
   if(!navigator.mediaDevices||!window.MediaRecorder)throw Error('请用支持麦克风的 Edge 或 Chrome 打开本机地址。');
   const stream=await navigator.mediaDevices.getUserMedia({audio:true});let rec;
   try{rec=new MediaRecorder(stream);rec.start();}catch(e){release(stream);throw e;}
@@ -252,7 +318,7 @@ $('rec').onclick=()=>run('等待麦克风权限…',async()=>{
       $('status').textContent=r.text?'请先检查原句，再提交。':'没听清，试试靠近麦克风再录。';
     });
   };$('status').textContent='录音中，最多 45 秒。';
-});
+});};
 $('stop').onclick=()=>{if(recording?.state==='recording')recording.stop();};
 
 const gate=new TurnGate();
@@ -268,20 +334,25 @@ const workletSource = 'class CoachCapture extends AudioWorkletProcessor{construc
 function b64(blob){
   return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result.split(',')[1]);reader.onerror=reject;reader.readAsDataURL(blob);});
 }
+function setVoiceStage(open){
+  if(open){window.coachMotion?.cancel();view();}
+  const stage=$('voice-stage');
+  if(!open)for(const menu of stage.querySelectorAll('[popover]:popover-open'))menu.hidePopover();
+  stage.hidden=!open;document.body.classList.toggle('voice-active',open);
+  $('live').hidden=open;
+  for(const id of ['sidebar','context-bar','conversation-panel','notes-panel'])$(id).inert=open;
+}
 function stopLive(message='实时模式已停止，麦克风已关闭。',focus=true){
   generation++;liveOn=false;liveStarting=false;gate.cancel();pendingAudio=null;
   if(micNode){micNode.port.onmessage=null;micNode.disconnect();}
   release(mic);micCtx?.close().catch(()=>{});mic=null;micCtx=null;micNode=null;
-  showAudio(null);$('audio-home').append($('audio'));
-  if($('voice-dialog').open)$('voice-dialog').close();
+  showAudio(null);
+  setVoiceStage(false);
   $('live-label').textContent='开启实时语音';$('status').textContent=message;controls();
   if(focus)$('live').focus();
 }
-$('close-voice').onclick=$('end-voice').onclick=()=>stopLive();
-$('voice-dialog').oncancel=e=>{e.preventDefault();stopLive();};
-$('voice-dialog').onclose=()=>{
-  if(!$('voice-dialog').open&&(liveOn||liveStarting))stopLive();
-};
+$('live-replay').onclick=()=>{if(liveOn&&$('audio').getAttribute('src'))playCoachAudio();};
+$('voice-stage').onkeydown=e=>{if(e.key==='Escape'&&!e.isComposing&&!e.repeat){e.preventDefault();e.stopPropagation();stopLive();}};
 $('audio').onplaying=()=>{if(liveOn)phaseTo('speaking','教练正在朗读。你可以直接开口打断。');};
 $('audio').onended=()=>{if(liveOn&&phase==='speaking')phaseTo('idle','可以接着说下一句。');};
 $('audio').onpause=()=>{
@@ -308,22 +379,22 @@ async function onLiveSentence(chunks,rate,seq){
     if(!current())return;
     log('learner',text);log('coach',r.reply);
     phaseTo('idle',r.warning||'可以继续说下一句。');
-    if(audioTicket===speechEpoch)showAudio(r.audio,current,()=>phaseTo('warning','没能自动播放。可点下方播放器，或直接继续说。'));
+    if(audioTicket===speechEpoch)showAudio(r.audio,current,()=>phaseTo('warning','没能自动播放。可点播放按钮，或直接继续说。'));
   }catch(e){
     if(current()&&e.name!=='AbortError')phaseTo('warning',e.message+' 可以直接再说一次。');
   }
 }
 $('live').onclick=async()=>{
-  if(liveOn){stopLive();return;}
-  if(liveStarting||busy||recording)return;
-  if(!navigator.mediaDevices||!window.AudioContext||!window.AudioWorkletNode||!$('voice-dialog').showModal){
+  if(liveOn||liveStarting)return;
+  if(busy||recording)return;
+  if(!navigator.mediaDevices||!window.AudioContext||!window.AudioWorkletNode){
     $('status').textContent='当前环境不支持实时语音。请尝试桌面版、Chrome 或 Edge，或改用手动录音。';return;
   }
   const ticket=++generation;const active=()=>ticket===generation;
   liveStarting=true;controls();lastLevel=0;$('orb').style.setProperty('--level','.1');
   phaseTo('ready','等待麦克风权限…');
   try{
-    showAudio(null);$('voice-audio').append($('audio'));$('voice-dialog').showModal();
+    showAudio(null);setVoiceStage(true);$('voice-stage').focus();
     const ctx=new AudioContext({sampleRate:48000});micCtx=ctx;
     await ctx.resume();if(!active())return;
     const stream=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true,noiseSuppression:true,autoGainControl:false}});
@@ -359,7 +430,9 @@ $('live').onclick=async()=>{
     if(active())stopLive('无法启用实时语音：'+e.message+'。可以先用手动录音。');
   }finally{if(active()){liveStarting=false;controls();}}
 };
-window.coachSpeech={invalidate(){speechEpoch++;showAudio(null);if(liveOn)phaseTo('idle','音色已调整，可以继续说话。');}};
+window.coachSpeech={invalidate(message='音色已调整，可以继续说话。'){speechEpoch++;showAudio(null);if(liveOn)phaseTo('idle',message);}};
+$('voice').onchange=()=>{if(!$('voice').checked)window.coachSpeech.invalidate('教练朗读已关闭，可以继续说话。');controls();};
+$('voice-toggle').onclick=()=>{$('voice').checked=!$('voice').checked;$('voice').onchange();};
 window.addEventListener('pagehide',()=>{if(liveOn||liveStarting)stopLive('',false);});
 controls();
 </script>
